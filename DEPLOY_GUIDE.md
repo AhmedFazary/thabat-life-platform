@@ -1,19 +1,36 @@
-# دليل تشغيل ونشر منصة «ثبات» أونلاين (مجاناً)
+# دليل نشر منصة «ثبات» وتشغيل المزامنة السحابية بأمان
 
-تم تجهيز المشروع بالربط الكامل مع **Firebase** (لتسجيل الدخول المباشر بحساب Google ومزامنة البيانات سحابياً على كل الأجهزة) + قراءة أحداث اليوم من **Google Calendar** + جاهز للنشر على **Vercel** أو **Firebase Hosting**.
-
-## الخطوة 1: تجهيز قاعدة البيانات وتسجيل الدخول (Firebase - مجاني)
-1. ادخل على [Firebase Console](https://console.firebase.google.com/) واضغط **Add project**.
-2. من القائمة الجانبية ادخل على **Authentication** -> **Sign-in method** وفعّل:
-   - **Google** (عشان يفتح نافذة جوجل بضغطة زر على أي موبايل)
+## 1) إعداد Firebase (ضروري لعمل تسجيل الدخول والمزامنة)
+1. افتح [Firebase Console](https://console.firebase.google.com) وأنشئ مشروعاً جديداً.
+2. من **Authentication → Sign-in method** فعّل:
    - **Email/Password**
-3. ادخل على **Firestore Database** واضغط **Create database** (ابدأ بـ Production mode واجعل القاعدة: `allow read, write: if request.auth != null && request.auth.uid == userId;`).
-4. (اختياري) لتفعيل قراءة أحداث اليوم من **Google Calendar**: من [Google Cloud Console](https://console.cloud.google.com/) لنفس المشروع، فعّل **Google Calendar API**.
-5. من **Project Settings** -> **Your apps** -> أنشئ Web App وانسخ الـ 6 قيم في ملف `.env` (انسخ `.env.example` إلى `.env`).
+   - **Google** (بدون أي صلاحيات إضافية — صلاحية Google Calendar تُطلب لاحقاً عند الضغط على "اربط تقويم Google" داخل التطبيق فقط).
+3. من **Firestore Database** أنشئ قاعدة البيانات ثم افتح تبويب **Rules** والصق محتوى ملف `firestore.rules`:
+   ```
+   rules_version = '2';
+   service cloud.firestore {
+     match /databases/{database}/documents {
+       match /users/{uid} {
+         allow read, write: if request.auth != null && request.auth.uid == uid;
+       }
+     }
+   }
+   ```
+   واضغط **Publish** (ممنوع تركها في Test Mode).
+4. من **Project Settings → Your apps → Web app** انسخ المفاتيح الستة (`VITE_FIREBASE_*`).
 
-## الخطوة 2: نشر الموقع على استضافة مجانية (Vercel)
-1. ارفع مجلد المشروع على **GitHub** (أو اسحب المجلد على موقع [Vercel](https://vercel.com)).
-2. في إعدادات المشروع على Vercel، أضف متغيرات البيئة (Environment Variables) من ملف `.env`.
-3. اضغط **Deploy** — خلال دقيقة هيكون عندك رابط حقيقي (`https://your-site.vercel.app`) تقدر تفتحه من أي تليفون!
-4. انسخ رابط موقعك من Vercel وأضفه في Firebase داخل:
-   **Authentication** -> **Settings** -> **Authorized domains**.
+## 2) التشغيل محلياً
+انسخ `.env.example` إلى `.env` وضع مفاتيح Firebase ثم:
+```bash
+npm install
+npm run dev
+```
+
+## 3) النشر على Vercel
+1. ارفع التحديثات إلى GitHub عبر:
+   ```bash
+   git add .
+   git commit -m "Production security fixes and modular tabs"
+   git push
+   ```
+2. في **Vercel → Settings → Environment Variables** أضف مفاتيح `VITE_FIREBASE_*` الستة ثم اعمل **Redeploy**.

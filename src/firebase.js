@@ -7,6 +7,8 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   updateProfile,
+  updatePassword,
+  verifyBeforeUpdateEmail,
   onAuthStateChanged,
 } from 'firebase/auth';
 import { getFirestore, doc, getDoc, setDoc } from 'firebase/firestore';
@@ -21,7 +23,11 @@ const firebaseConfig = {
 };
 
 export const isFirebaseConfigured = Boolean(
-  firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.apiKey !== 'your_api_key_here'
+  firebaseConfig.apiKey &&
+    firebaseConfig.projectId &&
+    firebaseConfig.authDomain &&
+    firebaseConfig.appId &&
+    firebaseConfig.apiKey !== 'your_api_key_here'
 );
 
 let app = null;
@@ -33,18 +39,24 @@ if (isFirebaseConfigured) {
   app = initializeApp(firebaseConfig);
   auth = getAuth(app);
   db = getFirestore(app);
+  // Basic sign-in only (no sensitive calendar scope at login)
   googleProvider = new GoogleAuthProvider();
-  // ملاحظة: لا نطلب أي صلاحية إضافية وقت تسجيل الدخول.
-  // صلاحية التقويم (calendar.readonly) صلاحية حساسة: تُطلب فقط عندما يضغط المستخدم
-  // على "اربط التقويم" داخل التطبيق، عبر GoogleAuthProvider().addScope(...) منفصلة.
 }
 
 export async function loginWithGoogle() {
   if (!auth || !googleProvider) throw new Error('Firebase not configured');
   const result = await signInWithPopup(auth, googleProvider);
+  return { user: result.user };
+}
+
+// Requested ONLY when the user clicks "اربط تقويم Google" inside the Calendar tab
+export async function connectGoogleCalendar() {
+  if (!auth) throw new Error('Firebase not configured');
+  const calendarProvider = new GoogleAuthProvider();
+  calendarProvider.addScope('https://www.googleapis.com/auth/calendar.readonly');
+  const result = await signInWithPopup(auth, calendarProvider);
   const credential = GoogleAuthProvider.credentialFromResult(result);
-  const accessToken = credential?.accessToken || null;
-  return { user: result.user, accessToken };
+  return credential?.accessToken || null;
 }
 
 export async function registerWithEmail(name, email, password) {
@@ -58,6 +70,19 @@ export async function loginWithEmail(email, password) {
   if (!auth) throw new Error('Firebase not configured');
   const cred = await signInWithEmailAndPassword(auth, email, password);
   return cred.user;
+}
+
+export async function updateUserAccount({ name, email, password }) {
+  if (!auth?.currentUser) throw new Error('Not authenticated');
+  if (name && name !== auth.currentUser.displayName) {
+    await updateProfile(auth.currentUser, { displayName: name });
+  }
+  if (email && email !== auth.currentUser.email) {
+    await verifyBeforeUpdateEmail(auth.currentUser, email);
+  }
+  if (password && password.length >= 6) {
+    await updatePassword(auth.currentUser, password);
+  }
 }
 
 export async function logoutFirebase() {
