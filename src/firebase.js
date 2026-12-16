@@ -34,7 +34,9 @@ if (isFirebaseConfigured) {
   auth = getAuth(app);
   db = getFirestore(app);
   googleProvider = new GoogleAuthProvider();
-  googleProvider.addScope('https://www.googleapis.com/auth/calendar.readonly');
+  // ملاحظة: لا نطلب أي صلاحية إضافية وقت تسجيل الدخول.
+  // صلاحية التقويم (calendar.readonly) صلاحية حساسة: تُطلب فقط عندما يضغط المستخدم
+  // على "اربط التقويم" داخل التطبيق، عبر GoogleAuthProvider().addScope(...) منفصلة.
 }
 
 export async function loginWithGoogle() {

@@ -91,6 +91,9 @@ const EGYPT_CITIES = [
   { id: 'Mansoura', label: 'المنصورة' },
   { id: 'Tanta', label: 'طنطا' },
   { id: 'Asyut', label: 'أسيوط' },
+  { id: 'Port Said', label: 'بورسعيد' },
+  { id: 'Ismailia', label: 'الإسماعيلية' },
+  { id: 'Suez', label: 'السويس' },
 ];
 
 const DAILY_TIPS = [
@@ -732,6 +735,12 @@ export default function App() {
       return;
     }
 
+    // إنتاج بدون Firebase: لا دخول محلي وهمي إطلاقًا
+    if (!import.meta.env.DEV) {
+      setAuthError('إعداد Firebase غير مكتمل على هذا النشر. أضف متغيرات VITE_FIREBASE_* ثم أعد النشر.');
+      return;
+    }
+
     let users = {};
     try { users = JSON.parse(localStorage.getItem(USERS_KEY) || '{}'); } catch { users = {}; }
 
@@ -767,24 +776,9 @@ export default function App() {
 
   const handleGoogleSignIn = (e) => {
     e.preventDefault();
-    const email = googleEmailInput.trim().toLowerCase();
-    const name = googleNameInput.trim() || email.split('@')[0];
-    if (!email.includes('@')) { setAuthError('أدخل بريد جوجل صحيح'); return; }
-    let users = {};
-    try {
-      users = JSON.parse(localStorage.getItem(USERS_KEY) || '{}');
-      if (!users[email]) {
-        users[email] = { name, email, provider: 'google' };
-        localStorage.setItem(USERS_KEY, JSON.stringify(users));
-      }
-      const sess = { name: users[email].name, email, provider: 'google' };
-      localStorage.setItem(SESSION_KEY, JSON.stringify(sess));
-      setSession(sess);
-    } catch {
-      setSession({ name, email, provider: 'google' });
-    }
+    // لا يوجد أي دخول بجوجل بدون Firebase حقيقي
+    setAuthError('تسجيل الدخول بجوجل يحتاج إعداد Firebase.');
     setGoogleModalOpen(false);
-    setAuthError('');
   };
 
   const handleLogout = async () => {
@@ -1567,6 +1561,14 @@ export default function App() {
 
           {authError && <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-600">{authError}</div>}
 
+          {!isFirebaseConfigured && (
+            <div className={`mt-4 rounded-xl border px-4 py-2.5 text-[11px] font-medium ${import.meta.env.DEV ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-rose-200 bg-rose-50 text-rose-700'}`}>
+              {import.meta.env.DEV
+                ? 'وضع تطوير محلي: الحسابات والبيانات على هذا الجهاز فقط، ولن تعمل على النشر العام.'
+                : 'إعداد Firebase غير مكتمل على هذا النشر، فلا يمكن إنشاء حساب. أضف متغيرات VITE_FIREBASE_* على Vercel ثم أعد النشر.'}
+            </div>
+          )}
+
           <form onSubmit={handleAuthSubmit} className="mt-5 space-y-3.5">
             {authMode === 'register' && (
               <div>
@@ -1596,47 +1598,34 @@ export default function App() {
             </button>
           </form>
 
-          <div className="my-5 flex items-center gap-3">
-            <div className="h-px flex-1 bg-slate-200" />
-            <span className="text-xs text-slate-400">أو</span>
-            <div className="h-px flex-1 bg-slate-200" />
-          </div>
-
-          <button onClick={async () => {
-                setAuthError('');
-                if (isFirebaseConfigured) {
-                  try {
-                    const { user } = await loginWithGoogle();
-                    const sess = { uid: user.uid, name: user.displayName || user.email?.split('@')[0], email: (user.email || '').toLowerCase(), provider: 'google' };
-                    try { localStorage.setItem(SESSION_KEY, JSON.stringify(sess)); } catch {}
-                    setSession(sess);
-                  } catch {
-                    setAuthError('تعذر تسجيل الدخول عبر Google');
+          {isFirebaseConfigured && (
+            <>
+            <div className="my-5 flex items-center gap-3">
+              <div className="h-px flex-1 bg-slate-200" />
+              <span className="text-xs text-slate-400">أو</span>
+              <div className="h-px flex-1 bg-slate-200" />
+            </div>
+  
+            <button onClick={async () => {
+                  setAuthError('');
+                  if (isFirebaseConfigured) {
+                    try {
+                      const { user } = await loginWithGoogle();
+                      const sess = { uid: user.uid, name: user.displayName || user.email?.split('@')[0], email: (user.email || '').toLowerCase(), provider: 'google' };
+                      try { localStorage.setItem(SESSION_KEY, JSON.stringify(sess)); } catch {}
+                      setSession(sess);
+                    } catch {
+                      setAuthError('تعذر تسجيل الدخول عبر Google');
+                    }
                   }
-                  return;
-                }
-                setGoogleModalOpen(true);
-              }} className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-slate-50 py-2.5 text-sm font-bold text-slate-800 hover:border-emerald-500">
-            <ShieldCheck className="h-4 w-4 text-sky-600" />
-            <span>التفعيل والدخول عن طريق Google</span>
-          </button>
+                }} className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-slate-50 py-2.5 text-sm font-bold text-slate-800 hover:border-emerald-500">
+              <ShieldCheck className="h-4 w-4 text-sky-600" />
+              <span>الدخول عن طريق Google</span>
+            </button>
+            </>
+          )}
         </div>
 
-        {googleModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
-            <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
-              <h3 className="text-lg font-bold">الدخول بحساب Google</h3>
-              <form onSubmit={handleGoogleSignIn} className="mt-4 space-y-3">
-                <input type="text" value={googleNameInput} onChange={(e) => setGoogleNameInput(e.target.value)} placeholder="الاسم الكامل" className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
-                <input type="email" required value={googleEmailInput} onChange={(e) => setGoogleEmailInput(e.target.value)} placeholder="yourname@gmail.com" className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
-                <div className="flex gap-2 pt-2">
-                  <button type="submit" className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white">تفعيل ودخول</button>
-                  <button type="button" onClick={() => setGoogleModalOpen(false)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm">إلغاء</button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
       </div>
     );
   }
