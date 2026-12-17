@@ -2,6 +2,36 @@ import React, { useState } from 'react';
 import { Camera } from 'lucide-react';
 import { updateUserAccount } from '../firebase';
 
+function resizeImageToDataUrl(file, maxSize = 256, quality = 0.8) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('read_failed'));
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('img_failed'));
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        let w = img.width;
+        let h = img.height;
+        if (w > h && w > maxSize) {
+          h = Math.round((h * maxSize) / w);
+          w = maxSize;
+        } else if (h >= w && h > maxSize) {
+          w = Math.round((w * maxSize) / h);
+          h = maxSize;
+        }
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function ProfileModal({
   open,
   onClose,
@@ -21,14 +51,16 @@ export default function ProfileModal({
 
   if (!open) return null;
 
-  const handleAvatarUpload = (e) => {
+  const handleAvatarUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      setData((prev) => ({ ...prev, profile: { ...(prev.profile || {}), avatar: ev.target.result } }));
-    };
-    reader.readAsDataURL(file);
+    try {
+      const resized = await resizeImageToDataUrl(file, 256, 0.8);
+      setData((prev) => ({ ...prev, profile: { ...(prev.profile || {}), avatar: resized } }));
+      showToast('تم تصغير الصورة وتجهيزها للحفظ');
+    } catch {
+      setError('تعذر قراءة الصورة، جرب صورة أخرى.');
+    }
   };
 
   const saveProfile = async (e) => {
@@ -83,7 +115,7 @@ export default function ProfileModal({
               </span>
               <input type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
             </label>
-            <div className="text-xs text-slate-500">اضغط على الصورة لتغيير صورتك الشخصية</div>
+            <div className="text-xs text-slate-500">اضغط على الصورة لتغييرها (تُصغّر تلقائياً إلى 256×256)</div>
           </div>
 
           <div>

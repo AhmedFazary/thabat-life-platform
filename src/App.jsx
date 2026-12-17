@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Download, Upload, LogOut } from 'lucide-react';
 import {
   isFirebaseConfigured,
@@ -36,24 +36,30 @@ import FinanceTab from './components/FinanceTab';
 
 export default function App() {
   const [session, setSession] = useState(null);
-  const [authReady, setAuthReady] = useState(!isFirebaseConfigured);
+  const [authReady, setAuthReady] = useState(false);
+  const [dataLoaded, setDataLoaded] = useState(false);
+  const [loadError, setLoadError] = useState(null);
   const [data, setData] = useState(createEmptyUserData);
   const [activeTab, setActiveTab] = useState('dashboard');
   const [toast, setToast] = useState(null);
   const [nowTime, setNowTime] = useState(new Date());
   const [profileModalOpen, setProfileModalOpen] = useState(false);
 
+  const todayDayId = getTodayDayId();
+  const [selectedDay, setSelectedDay] = useState(todayDayId);
+
   // Habits
   const [newHabitTitle, setNewHabitTitle] = useState('');
-  const [newHabitCategory, setNewHabitCategory] = useState('صحة');
+  const [newHabitCat, setNewHabitCat] = useState('صحة');
   const [newHabitTime, setNewHabitTime] = useState('صباحاً');
   const [subHabitInputs, setSubHabitInputs] = useState({});
+  const [expandedHabits, setExpandedHabits] = useState({});
 
   // Bad Habits
-  const [newBadTitle, setNewBadTitle] = useState('');
-  const [newBadDuration, setNewBadDuration] = useState('');
-  const [newBadNote, setNewBadNote] = useState('');
-  const [badHabitStepInputs, setBadHabitStepInputs] = useState({});
+  const [newBadHabitTitle, setNewBadHabitTitle] = useState('');
+  const [newBadHabitSince, setNewBadHabitSince] = useState('');
+  const [newBadHabitNote, setNewBadHabitNote] = useState('');
+  const [badStepInputs, setBadStepInputs] = useState({});
 
   // Goals
   const [goalScope, setGoalScope] = useState('yearly');
@@ -77,7 +83,9 @@ export default function App() {
   const [smsText, setSmsText] = useState('');
 
   // Work & Worship
-  const [newWorkTitle, setNewWorkTitle] = useState('');
+  const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newTaskProject, setNewTaskProject] = useState('عام');
+  const [newTaskPriority, setNewTaskPriority] = useState('متوسطة');
   const [newWorshipName, setNewWorshipName] = useState('');
   const [customMinutes, setCustomMinutes] = useState(25);
   const [timerSeconds, setTimerSeconds] = useState(25 * 60);
@@ -111,7 +119,6 @@ export default function App() {
   const [showRiddleHint, setShowRiddleHint] = useState(false);
 
   const dailyTip = useMemo(() => getDailyTip(), []);
-  const todayDayId = getTodayDayId();
 
   function showToast(msg) {
     setToast(msg);
@@ -120,10 +127,6 @@ export default function App() {
 
   // Subscribe to real Firebase Auth state
   useEffect(() => {
-    if (!isFirebaseConfigured) {
-      setAuthReady(true);
-      return;
-    }
     const unsub = subscribeAuth((fbUser) => {
       if (fbUser) {
         setSession({
@@ -134,36 +137,70 @@ export default function App() {
         });
       } else {
         setSession(null);
+        setDataLoaded(false);
+        setLoadError(null);
       }
       setAuthReady(true);
     });
     return () => unsub();
   }, []);
 
-  // Load user data from Firestore when authenticated
-  useEffect(() => {
-    if (!session?.uid || !isFirebaseConfigured) return;
-    let active = true;
-    loadCloudUserData(session.uid)
-      .then((cloud) => {
-        if (!active) return;
-        if (cloud) setData({ ...createEmptyUserData(), ...cloud });
-        else setData(createEmptyUserData());
-      })
-      .catch(() => {
-        if (active) setData(createEmptyUserData());
-      });
-    return () => { active = false; };
-  }, [session?.uid]);
+  // Load user data from Firestore with 3 retry attempts & strict write lock
+  const fetchUserDataWithRetry = useCallback(async (uid) => {
+    setDataLoaded(false);
+    setLoadError(null);
+    let lastErr = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const cloud = await loadCloudUserData(uid);
+        if (cloud) {
+          const base = createEmptyUserData();
+          setData({
+            ...base,
+            ...cloud,
+            habits: Array.isArray(cloud.habits) ? cloud.habits : base.habits,
+            badHabits: Array.isArray(cloud.badHabits) ? cloud.badHabits : [],
+            workTasks: Array.isArray(cloud.workTasks) ? cloud.workTasks : [],
+            prayers: cloud.prayers || base.prayers,
+            extraWorship: Array.isArray(cloud.extraWorship) ? cloud.extraWorship : base.extraWorship,
+            goals: { ...base.goals, ...(cloud.goals || {}) },
+            monthlyPlans: cloud.monthlyPlans || {},
+            calendarLogs: cloud.calendarLogs || {},
+            transactionsByMonth: cloud.transactionsByMonth || base.transactionsByMonth,
+            dailyCheckIn: { ...base.dailyCheckIn, ...(cloud.dailyCheckIn || {}) },
+            profile: { ...base.profile, ...(cloud.profile || {}) },
+            brainProgress: cloud.brainProgress || base.brainProgress,
+          });
+        } else {
+          setData(createEmptyUserData());
+        }
+        setDataLoaded(true);
+        return;
+      } catch (err) {
+        lastErr = err;
+        if (attempt < 3) {
+          await new Promise((r) => setTimeout(r, 700 * attempt));
+        }
+      }
+    }
+    setLoadError(lastErr?.message || 'تعذر الاتصال بقاعدة البيانات بعد 3 محاولات.');
+  }, []);
 
-  // Save user data to Firestore (debounced)
   useEffect(() => {
-    if (!session?.uid || !isFirebaseConfigured) return;
+    if (!session?.uid) return;
+    fetchUserDataWithRetry(session.uid);
+  }, [session?.uid, fetchUserDataWithRetry]);
+
+  // Save user data to Firestore ONLY after initial load succeeded (no blind overwrites)
+  useEffect(() => {
+    if (!session?.uid || !dataLoaded || loadError) return;
     const t = setTimeout(() => {
-      saveCloudUserData(session.uid, data).catch(() => {});
+      saveCloudUserData(session.uid, data).catch(() => {
+        showToast('تعذر حفظ التعديل سحابياً، تحقق من الإنترنت');
+      });
     }, 600);
     return () => clearTimeout(t);
-  }, [data, session?.uid]);
+  }, [data, session?.uid, dataLoaded, loadError]);
 
   useEffect(() => {
     const id = setInterval(() => setNowTime(new Date()), 1000);
@@ -243,6 +280,8 @@ export default function App() {
   const handleLogout = async () => {
     await logoutFirebase().catch(() => {});
     setSession(null);
+    setDataLoaded(false);
+    setLoadError(null);
     setData(createEmptyUserData());
     setGoogleEvents([]);
   };
@@ -267,7 +306,7 @@ export default function App() {
     const habit = {
       id: 'h_' + Date.now(),
       title: newHabitTitle.trim(),
-      category: newHabitCategory,
+      category: newHabitCat,
       time: newHabitTime,
       streak: 0,
       subHabits: [],
@@ -327,35 +366,35 @@ export default function App() {
 
   const deleteHabit = (id) => setData((prev) => ({ ...prev, habits: prev.habits.filter((h) => h.id !== id) }));
 
-  // Bad Habits
+  // Bad Habits (consistent names matching BadHabitsTab)
   const addBadHabit = (e) => {
     e.preventDefault();
-    if (!newBadTitle.trim()) return;
+    if (!newBadHabitTitle.trim()) return;
     const item = {
       id: 'bh_' + Date.now(),
-      title: newBadTitle.trim(),
-      durationText: newBadDuration.trim() || 'لم تُحدد بعد',
-      note: newBadNote.trim(),
+      title: newBadHabitTitle.trim(),
+      since: newBadHabitSince.trim() || 'من فترة',
+      comment: newBadHabitNote.trim(),
       cleanDays: 0,
       steps: [],
     };
     setData((prev) => ({ ...prev, badHabits: [item, ...(prev.badHabits || [])] }));
-    setNewBadTitle('');
-    setNewBadDuration('');
-    setNewBadNote('');
+    setNewBadHabitTitle('');
+    setNewBadHabitSince('');
+    setNewBadHabitNote('');
     showToast('تمت إضافة العادة وخطتك الشخصية');
   };
 
   const addBadHabitStep = (bhId) => {
-    const text = (badHabitStepInputs[bhId] || '').trim();
+    const text = (badStepInputs[bhId] || '').trim();
     if (!text) return;
     setData((prev) => ({
       ...prev,
       badHabits: (prev.badHabits || []).map((bh) =>
-        bh.id === bhId ? { ...bh, steps: [...(bh.steps || []), { id: 'bhs_' + Date.now(), text, done: false }] } : bh
+        bh.id === bhId ? { ...bh, steps: [...(bh.steps || []), { id: 'bhs_' + Date.now(), title: text, done: false }] } : bh
       ),
     }));
-    setBadHabitStepInputs((p) => ({ ...p, [bhId]: '' }));
+    setBadStepInputs((p) => ({ ...p, [bhId]: '' }));
   };
 
   const toggleBadHabitStep = (bhId, stepId) => {
@@ -370,7 +409,7 @@ export default function App() {
     }));
   };
 
-  const markBadHabitCleanDay = (id) => {
+  const incrementCleanDay = (id) => {
     playSuccessSound();
     setData((prev) => ({
       ...prev,
@@ -389,6 +428,13 @@ export default function App() {
 
   const deleteBadHabit = (id) => {
     setData((prev) => ({ ...prev, badHabits: (prev.badHabits || []).filter((bh) => bh.id !== id) }));
+  };
+
+  const updateBadHabitComment = (id, comment) => {
+    setData((prev) => ({
+      ...prev,
+      badHabits: (prev.badHabits || []).map((bh) => (bh.id === id ? { ...bh, comment } : bh)),
+    }));
   };
 
   // Goals
@@ -476,27 +522,29 @@ export default function App() {
       const dayNum = i + 1;
       const key = `${selectedMonth}-${String(dayNum).padStart(2, '0')}`;
       const log = data.calendarLogs?.[key] || { tasks: [], comment: '', completedHabitIds: [] };
+      const tasks = Array.isArray(log.tasks) ? log.tasks : [];
       let hDoneIds = log.completedHabitIds || [];
       if (key === todayKey) {
         const liveTodayIds = data.habits.filter((h) => h.week[todayDayId]).map((h) => h.id);
         hDoneIds = Array.from(new Set([...hDoneIds, ...liveTodayIds]));
       }
-      const totalItems = totalHabits + log.tasks.length;
-      const doneItems = hDoneIds.length + log.tasks.filter((t) => t.done).length;
+      const totalItems = totalHabits + tasks.length;
+      const doneItems = hDoneIds.length + tasks.filter((t) => t.done).length;
       const pct = totalItems ? Math.round((doneItems / totalItems) * 100) : 0;
-      return { dayNum, key, pct, tasksCount: log.tasks.length, doneCount: doneItems, isToday: key === todayKey, comment: log.comment };
+      return { dayNum, key, pct, tasksCount: tasks.length, doneCount: doneItems, isToday: key === todayKey, comment: log.comment || '' };
     });
   }, [selectedMonth, data.calendarLogs, data.habits, todayDayId]);
 
-  const monthSummary = useMemo(() => {
+  const monthlySummaryStats = useMemo(() => {
     const activeDays = monthDaysList.filter((d) => d.pct > 0 || d.tasksCount > 0 || (d.comment && d.comment.trim()));
     const avgPct = activeDays.length ? Math.round(activeDays.reduce((a, b) => a + b.pct, 0) / activeDays.length) : 0;
-    const totalTasksDone = monthDaysList.reduce((a, b) => a + b.doneCount, 0);
-    const bestDay = [...monthDaysList].sort((a, b) => b.pct - a.pct)[0];
-    const plans = data.monthlyPlans?.[selectedMonth] || [];
-    const plansDone = plans.filter((p) => p.done).length;
-    return { activeDaysCount: activeDays.length, avgPct, totalTasksDone, bestDay, plansTotal: plans.length, plansDone };
-  }, [monthDaysList, data.monthlyPlans, selectedMonth]);
+    const totalDoneTasks = monthDaysList.reduce((a, b) => a + b.doneCount, 0);
+    const bestDay = [...monthDaysList].sort((a, b) => b.pct - a.pct)[0] || { key: '-', pct: 0 };
+    const commentsList = monthDaysList
+      .filter((d) => d.comment && d.comment.trim())
+      .map((d) => ({ date: d.key, text: d.comment.trim() }));
+    return { activeDaysCount: activeDays.length, avgPct, totalDoneTasks, bestDay, commentsList };
+  }, [monthDaysList]);
 
   const activeDayLog = data.calendarLogs?.[selectedDateKey] || { tasks: [], comment: '', completedHabitIds: [] };
   const activeDayHabitIds = useMemo(() => {
@@ -508,8 +556,8 @@ export default function App() {
     return base;
   }, [activeDayLog.completedHabitIds, selectedDateKey, data.habits, todayDayId]);
 
-  const activeDayTotal = data.habits.length + activeDayLog.tasks.length;
-  const activeDayDone = activeDayHabitIds.length + activeDayLog.tasks.filter((t) => t.done).length;
+  const activeDayTotal = data.habits.length + (activeDayLog.tasks || []).length;
+  const activeDayDone = activeDayHabitIds.length + (activeDayLog.tasks || []).filter((t) => t.done).length;
   const activeDayPercent = activeDayTotal ? Math.round((activeDayDone / activeDayTotal) * 100) : 0;
 
   const toggleCalendarHabit = (habitId) => {
@@ -537,7 +585,7 @@ export default function App() {
         ...prev,
         calendarLogs: {
           ...prev.calendarLogs,
-          [selectedDateKey]: { ...cur, tasks: [...cur.tasks, { id: 'ct_' + Date.now(), text: newCalTask.trim(), done: false }] },
+          [selectedDateKey]: { ...cur, tasks: [...(cur.tasks || []), { id: 'ct_' + Date.now(), text: newCalTask.trim(), done: false }] },
         },
       };
     });
@@ -552,7 +600,7 @@ export default function App() {
         ...prev,
         calendarLogs: {
           ...prev.calendarLogs,
-          [selectedDateKey]: { ...cur, tasks: cur.tasks.map((t) => (t.id === taskId ? { ...t, done: !t.done } : t)) },
+          [selectedDateKey]: { ...cur, tasks: (cur.tasks || []).map((t) => (t.id === taskId ? { ...t, done: !t.done } : t)) },
         },
       };
     });
@@ -603,7 +651,7 @@ export default function App() {
     }));
   };
 
-  const addExtraWorship = (e) => {
+  const addCustomWorship = (e) => {
     e.preventDefault();
     if (!newWorshipName.trim()) return;
     setData((prev) => ({
@@ -611,36 +659,68 @@ export default function App() {
       extraWorship: [...(prev.extraWorship || []), { id: 'ew_' + Date.now(), name: newWorshipName.trim(), done: false }],
     }));
     setNewWorshipName('');
+    playSuccessSound();
   };
 
-  // Work & Timer
+  // Work & Focus Timer
   const addWorkTask = (e) => {
     e.preventDefault();
-    if (!newWorkTitle.trim()) return;
+    if (!newTaskTitle.trim()) return;
     setData((prev) => ({
       ...prev,
-      workTasks: [{ id: 'w_' + Date.now(), title: newWorkTitle.trim(), done: false }, ...prev.workTasks],
+      workTasks: [
+        {
+          id: 'w_' + Date.now(),
+          title: newTaskTitle.trim(),
+          project: newTaskProject.trim() || 'عام',
+          priority: newTaskPriority,
+          status: 'todo',
+        },
+        ...(prev.workTasks || []),
+      ],
     }));
-    setNewWorkTitle('');
-  };
-
-  const toggleWorkTask = (id) => {
+    setNewTaskTitle('');
     playSuccessSound();
+  };
+
+  const cycleTaskStatus = (id) => {
+    const order = { todo: 'in_progress', in_progress: 'done', done: 'todo' };
     setData((prev) => ({
       ...prev,
-      workTasks: prev.workTasks.map((w) => (w.id === id ? { ...w, done: !w.done } : w)),
+      workTasks: (prev.workTasks || []).map((t) => {
+        if (t.id !== id) return t;
+        const nextStatus = order[t.status] || 'in_progress';
+        if (nextStatus === 'done') playSuccessSound();
+        return { ...t, status: nextStatus };
+      }),
     }));
   };
 
-  const setTimerMinutes = (mins) => {
+  const deleteWorkTask = (id) => {
+    setData((prev) => ({
+      ...prev,
+      workTasks: (prev.workTasks || []).filter((t) => t.id !== id),
+    }));
+  };
+
+  const setTimerPreset = (mins) => {
     const val = Math.max(1, Math.min(180, Number(mins) || 25));
     setCustomMinutes(val);
     setTimerSeconds(val * 60);
     setTimerRunning(false);
   };
 
-  // Finance
-  const monthTransactions = useMemo(() => data.transactionsByMonth?.[selectedMonth] || [], [data.transactionsByMonth, selectedMonth]);
+  const formatTimer = (sec) => {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
+
+  // Finance (safe against empty months)
+  const monthTransactions = useMemo(
+    () => data.transactionsByMonth?.[selectedMonth] || [],
+    [data.transactionsByMonth, selectedMonth]
+  );
   const financeSummary = useMemo(() => {
     const income = monthTransactions.filter((t) => t.type === 'income').reduce((a, b) => a + b.amount, 0);
     const expenses = monthTransactions.filter((t) => t.type === 'expense').reduce((a, b) => a + b.amount, 0);
@@ -661,7 +741,10 @@ export default function App() {
     const tx = { id: 'tx_' + Date.now(), title, amount: Number(amount), type, date: new Date().toLocaleDateString('ar-EG'), source };
     setData((prev) => ({
       ...prev,
-      transactionsByMonth: { ...prev.transactionsByMonth, [selectedMonth]: [tx, ...(prev.transactionsByMonth?.[selectedMonth] || [])] },
+      transactionsByMonth: {
+        ...(prev.transactionsByMonth || {}),
+        [selectedMonth]: [tx, ...(prev.transactionsByMonth?.[selectedMonth] || [])],
+      },
     }));
   };
 
@@ -691,20 +774,21 @@ export default function App() {
     setData((prev) => ({
       ...prev,
       transactionsByMonth: {
-        ...prev.transactionsByMonth,
-        [selectedMonth]: (prev.transactionsByMonth[selectedMonth] || []).filter((t) => t.id !== id),
+        ...(prev.transactionsByMonth || {}),
+        [selectedMonth]: (prev.transactionsByMonth?.[selectedMonth] || []).filter((t) => t.id !== id),
       },
     }));
   };
 
-  // Brain Training
+  // Brain Training (non-negative subtraction!)
   const startMathRound = (lvl = mathLevel) => {
     const maxA = lvl === 'easy' ? 20 : lvl === 'medium' ? 50 : 120;
     const maxB = lvl === 'easy' ? 10 : lvl === 'medium' ? 25 : 40;
     const ops = lvl === 'easy' ? ['+', '-'] : ['+', '-', '×'];
     const op = ops[Math.floor(Math.random() * ops.length)];
-    const a = Math.floor(Math.random() * maxA) + 4;
-    const b = Math.floor(Math.random() * maxB) + 2;
+    let a = Math.floor(Math.random() * maxA) + 4;
+    let b = Math.floor(Math.random() * maxB) + 2;
+    if (op === '-' && b > a) [a, b] = [b, a];
     setMathProblem({ a, b, op });
     setMathAnswer('');
     setMathFeedback('');
@@ -853,16 +937,17 @@ export default function App() {
     reader.readAsText(file);
   };
 
-  // Computed stats
-  const habitsDoneToday = useMemo(() => data.habits.filter((h) => h.week[todayDayId]).length, [data.habits, todayDayId]);
-  const todayHabitPercent = useMemo(() => (data.habits.length ? Math.round((habitsDoneToday / data.habits.length) * 100) : 0), [habitsDoneToday, data.habits.length]);
+  // Computed stats (exact names used by DashboardTab & Recharts)
+  const todayHabitsDone = useMemo(() => data.habits.filter((h) => h.week[selectedDay]).length, [data.habits, selectedDay]);
+  const habitsPercent = useMemo(() => (data.habits.length ? Math.round((todayHabitsDone / data.habits.length) * 100) : 0), [todayHabitsDone, data.habits.length]);
   const prayersDoneCount = useMemo(() => Object.values(data.prayers).filter(Boolean).length, [data.prayers]);
+  const prayersPercent = useMemo(() => Math.round((prayersDoneCount / 5) * 100), [prayersDoneCount]);
 
   const weeklyChartData = useMemo(() => {
     return WEEK_DAYS.map((d) => {
       const done = data.habits.filter((h) => h.week[d.id]).length;
       const pct = data.habits.length ? Math.round((done / data.habits.length) * 100) : 0;
-      return { day: d.label, الالتزام: pct };
+      return { name: d.label, نسبة_الإنجاز: pct };
     });
   }, [data.habits]);
 
@@ -889,7 +974,7 @@ export default function App() {
 
   if (!authReady) {
     return (
-      <div dir="rtl" className="min-h-screen bg-slate-50 flex items-center justify-center text-sm font-bold text-slate-500">
+      <div dir="rtl" className="min-h-screen bg-slate-50 flex items-center justify-center text-sm font-bold text-slate-600">
         جاري التحقق من الجلسة...
       </div>
     );
@@ -899,22 +984,51 @@ export default function App() {
     return <AuthScreen onAuthenticated={setSession} showToast={showToast} />;
   }
 
+  if (loadError) {
+    return (
+      <div dir="rtl" className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-3xl border border-rose-200 bg-white p-7 text-center shadow-xl space-y-4">
+          <h2 className="text-lg font-bold text-rose-700">تعذر تحميل بياناتك</h2>
+          <p className="text-xs text-slate-600">{loadError}</p>
+          <p className="text-[11px] text-slate-500">لم يتم حفظ أي بيانات فارغة فوق بياناتك الأصلية.</p>
+          <div className="flex justify-center gap-2">
+            <button onClick={() => fetchUserDataWithRetry(session.uid)} className="rounded-xl bg-emerald-600 px-5 py-2 text-sm font-bold text-white">
+              إعادة المحاولة
+            </button>
+            <button onClick={handleLogout} className="rounded-xl border border-slate-200 px-4 py-2 text-sm text-slate-600">
+              خروج
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!dataLoaded) {
+    return (
+      <div dir="rtl" className="min-h-screen bg-slate-50 flex items-center justify-center text-sm font-bold text-emerald-700">
+        جاري تحميل بياناتك...
+      </div>
+    );
+  }
+
   const ctx = {
     session, data, setData, setActiveTab, showToast, openProfileModal: () => setProfileModalOpen(true),
-    habitsDoneToday, todayHabitPercent, prayersDoneCount,
+    selectedDay, setSelectedDay, todayHabitsDone, habitsPercent, prayersDoneCount, prayersPercent,
     dailyTip, weeklyChartData, todayDayId,
-    newHabitTitle, setNewHabitTitle, newHabitTime, setNewHabitTime, newHabitCategory, setNewHabitCategory,
+    newHabitTitle, setNewHabitTitle, newHabitTime, setNewHabitTime, newHabitCat, setNewHabitCat,
+    expandedHabits, setExpandedHabits,
     addHabit, toggleHabitDay, deleteHabit, subHabitInputs, setSubHabitInputs, addSubHabit, toggleSubHabit,
-    newBadTitle, setNewBadTitle, newBadDuration, setNewBadDuration, newBadNote, setNewBadNote,
-    addBadHabit, markBadHabitCleanDay, resetBadHabit, deleteBadHabit,
-    badHabitStepInputs, setBadHabitStepInputs, addBadHabitStep, toggleBadHabitStep,
+    newBadHabitTitle, setNewBadHabitTitle, newBadHabitSince, setNewBadHabitSince, newBadHabitNote, setNewBadHabitNote,
+    badStepInputs, setBadStepInputs, updateBadHabitComment,
+    addBadHabit, incrementCleanDay, resetBadHabit, deleteBadHabit, addBadHabitStep, toggleBadHabitStep,
     goalScope, setGoalScope, newGoalTitle, setNewGoalTitle, newGoalArea, setNewGoalArea,
     goalInputRef, goalFormError, setGoalFormError, addGoal, deleteGoal,
     goalStepInputs, setGoalStepInputs, addCustomGoalStep, toggleGoalStep, deleteGoalStep, updateGoalComment,
     selectedMonth, setSelectedMonth, selectedDateKey, setSelectedDateKey,
     newMonthPlanItem, setNewMonthPlanItem, addMonthlyPlanItem, toggleMonthlyPlanItem,
-    monthDaysList, activeDayLog, activeDayHabitIds, activeDayPercent, monthSummary,
-    newCalTask, setNewCalTask, addCalendarTask, toggleCalendarTask, updateCalendarComment,
+    monthDaysList, activeDayLog, activeDayHabitIds, activeDayPercent, monthlySummaryStats,
+    toggleCalendarHabit, newCalTask, setNewCalTask, addCalendarTask, toggleCalendarTask, updateCalendarComment,
     googleEvents, handleConnectGoogleCalendar,
     mathLevel, setMathLevel, mathProblem, mathAnswer, setMathAnswer, mathFeedback, mathFeedbackType, mathTimer, mathActive,
     startMathRound, checkMath,
@@ -922,10 +1036,11 @@ export default function App() {
     startMemoryRound, checkMemory,
     riddleLevel, setRiddleLevel, riddleIdx, setRiddleIdx, riddleUserAns, setRiddleUserAns,
     riddleFeedback, riddleFeedbackType, showRiddleHint, setShowRiddleHint, currentRiddleList, currentRiddle, checkRiddle,
-    gregorianStr, hijriStr, prayerTimes, prayerStatus, fetchLivePrayers, togglePrayer, toggleExtraWorship,
-    newWorshipName, setNewWorshipName, addExtraWorship,
-    customMinutes, setTimerMinutes, timerSeconds, timerRunning, setTimerRunning, setTimerSeconds,
-    newWorkTitle, setNewWorkTitle, addWorkTask, toggleWorkTask,
+    gregorianStr, hijriStr, timeStr, prayerTimes, prayerStatus, fetchLivePrayers, togglePrayer, toggleExtraWorship,
+    newWorshipName, setNewWorshipName, addCustomWorship,
+    customMinutes, setTimerPreset, formatTimer, timerSeconds, timerRunning, setTimerRunning,
+    newTaskTitle, setNewTaskTitle, newTaskProject, setNewTaskProject, newTaskPriority, setNewTaskPriority,
+    addWorkTask, cycleTaskStatus, deleteWorkTask,
     financeSummary, smsText, setSmsText, handleParseBankSms,
     newTxTitle, setNewTxTitle, newTxAmount, setNewTxAmount, newTxType, setNewTxType,
     handleAddTransaction, monthTransactions, deleteTransaction, financePieData,
