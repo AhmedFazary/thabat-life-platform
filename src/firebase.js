@@ -2,12 +2,14 @@ import { initializeApp } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
   signInWithPopup,
   signOut,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  sendPasswordResetEmail,
   updateProfile,
-  updatePassword,
   verifyBeforeUpdateEmail,
   onAuthStateChanged,
 } from 'firebase/auth';
@@ -55,16 +57,31 @@ export async function loginWithEmail(email, password) {
   return cred.user;
 }
 
-export async function updateUserAccount({ name, email, password }) {
+export async function resetPasswordByEmail(email) {
+  await sendPasswordResetEmail(auth, email.trim().toLowerCase());
+}
+
+export async function requestSecurePasswordChange(currentPassword) {
+  const user = auth.currentUser;
+  if (!user || !user.email) throw new Error('Not authenticated');
+  if (!currentPassword) {
+    const e = new Error('missing-old-password');
+    e.code = 'custom/missing-old-password';
+    throw e;
+  }
+  const credential = EmailAuthProvider.credential(user.email, currentPassword);
+  await reauthenticateWithCredential(user, credential);
+  // Sends a one-time reset/confirmation link to the verified email address
+  await sendPasswordResetEmail(auth, user.email);
+}
+
+export async function updateUserAccount({ name, email }) {
   if (!auth.currentUser) throw new Error('Not authenticated');
   if (name && name !== auth.currentUser.displayName) {
     await updateProfile(auth.currentUser, { displayName: name });
   }
   if (email && email !== auth.currentUser.email) {
     await verifyBeforeUpdateEmail(auth.currentUser, email);
-  }
-  if (password && password.length >= 6) {
-    await updatePassword(auth.currentUser, password);
   }
 }
 

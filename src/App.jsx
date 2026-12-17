@@ -133,6 +133,7 @@ export default function App() {
           uid: fbUser.uid,
           name: fbUser.displayName || fbUser.email?.split('@')[0] || 'مستخدم',
           email: (fbUser.email || '').toLowerCase(),
+          photoURL: fbUser.photoURL || '',
           provider: fbUser.providerData?.[0]?.providerId === 'google.com' ? 'google' : 'email',
         });
       } else {
@@ -146,7 +147,7 @@ export default function App() {
   }, []);
 
   // Load user data from Firestore with 3 retry attempts & strict write lock
-  const fetchUserDataWithRetry = useCallback(async (uid) => {
+  const fetchUserDataWithRetry = useCallback(async (uid, fallbackPhotoURL = '') => {
     setDataLoaded(false);
     setLoadError(null);
     let lastErr = null;
@@ -168,11 +169,11 @@ export default function App() {
             calendarLogs: cloud.calendarLogs || {},
             transactionsByMonth: cloud.transactionsByMonth || base.transactionsByMonth,
             dailyCheckIn: { ...base.dailyCheckIn, ...(cloud.dailyCheckIn || {}) },
-            profile: { ...base.profile, ...(cloud.profile || {}) },
+            profile: { ...base.profile, ...(cloud.profile || {}), avatar: cloud.profile?.avatar || fallbackPhotoURL || '' },
             brainProgress: cloud.brainProgress || base.brainProgress,
           });
         } else {
-          setData(createEmptyUserData());
+          setData({ ...createEmptyUserData(), profile: { bio: '', avatar: fallbackPhotoURL || '' } });
         }
         setDataLoaded(true);
         return;
@@ -188,7 +189,7 @@ export default function App() {
 
   useEffect(() => {
     if (!session?.uid) return;
-    fetchUserDataWithRetry(session.uid);
+    fetchUserDataWithRetry(session.uid, session.photoURL || '');
   }, [session?.uid, fetchUserDataWithRetry]);
 
   // Save user data to Firestore ONLY after initial load succeeded (no blind overwrites)
@@ -277,6 +278,31 @@ export default function App() {
     return () => clearInterval(interval);
   }, [timerRunning, customMinutes]);
 
+  // Auto-logout after 30 minutes of inactivity
+  useEffect(() => {
+    if (!session) return;
+    let idleTimer;
+    const IDLE_MS = 30 * 60 * 1000;
+    const resetTimer = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        logoutFirebase().catch(() => {});
+        setSession(null);
+        setDataLoaded(false);
+        setLoadError(null);
+        setData(createEmptyUserData());
+        showToast('تم تسجيل الخروج تلقائياً لعدم النشاط');
+      }, IDLE_MS);
+    };
+    const events = ['mousedown', 'mousemove', 'keydown', 'scroll', 'touchstart'];
+    events.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }));
+    resetTimer();
+    return () => {
+      clearTimeout(idleTimer);
+      events.forEach((ev) => window.removeEventListener(ev, resetTimer));
+    };
+  }, [session]);
+
   const handleLogout = async () => {
     await logoutFirebase().catch(() => {});
     setSession(null);
@@ -362,6 +388,15 @@ export default function App() {
         h.id === habitId ? { ...h, subHabits: (h.subHabits || []).map((s) => (s.id === subId ? { ...s, done: !s.done } : s)) } : h
       ),
     }));
+  };
+
+  const updateHabit = (id, updates) => {
+    setData((prev) => ({
+      ...prev,
+      habits: prev.habits.map((h) => (h.id === id ? { ...h, ...updates } : h)),
+    }));
+    playSuccessSound();
+    showToast('تم تحديث العادة');
   };
 
   const deleteHabit = (id) => setData((prev) => ({ ...prev, habits: prev.habits.filter((h) => h.id !== id) }));
@@ -917,7 +952,7 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'thabat-backup.json';
+    a.download = 'masar-backup.json';
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -1018,7 +1053,7 @@ export default function App() {
     dailyTip, weeklyChartData, todayDayId,
     newHabitTitle, setNewHabitTitle, newHabitTime, setNewHabitTime, newHabitCat, setNewHabitCat,
     expandedHabits, setExpandedHabits,
-    addHabit, toggleHabitDay, deleteHabit, subHabitInputs, setSubHabitInputs, addSubHabit, toggleSubHabit,
+    addHabit, updateHabit, toggleHabitDay, deleteHabit, subHabitInputs, setSubHabitInputs, addSubHabit, toggleSubHabit,
     newBadHabitTitle, setNewBadHabitTitle, newBadHabitSince, setNewBadHabitSince, newBadHabitNote, setNewBadHabitNote,
     badStepInputs, setBadStepInputs, updateBadHabitComment,
     addBadHabit, incrementCleanDay, resetBadHabit, deleteBadHabit, addBadHabitStep, toggleBadHabitStep,
@@ -1069,7 +1104,7 @@ export default function App() {
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div>
-            <h1 className="text-base sm:text-lg font-bold text-slate-900">ثبات — منصة حياتي</h1>
+            <h1 className="text-base sm:text-lg font-bold text-slate-900">مَسار — منصة حياتي</h1>
             <p className="text-xs text-slate-500">
               {gregorianStr} {hijriStr ? `• ${hijriStr}` : ''} • <span className="font-mono font-bold text-emerald-600">{timeStr}</span>
             </p>
