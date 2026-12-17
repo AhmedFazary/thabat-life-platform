@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Download, Upload, LogOut } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
+import { Download, Upload, LogOut, Share2, Home, CheckSquare, Target, CalendarDays, Menu, X } from 'lucide-react';
 import {
   isFirebaseConfigured,
   logoutFirebase,
@@ -23,16 +23,18 @@ import {
   createEmptyUserData,
 } from './constants/data';
 import AuthScreen from './components/AuthScreen';
-import ProfileModal from './components/ProfileModal';
 import DashboardTab from './components/DashboardTab';
-import HabitsTab from './components/HabitsTab';
-import BadHabitsTab from './components/BadHabitsTab';
-import GoalsTab from './components/GoalsTab';
-import CalendarTab from './components/CalendarTab';
-import BrainTab from './components/BrainTab';
-import PrayersTab from './components/PrayersTab';
-import WorkTab from './components/WorkTab';
-import FinanceTab from './components/FinanceTab';
+const ProfileModal = lazy(() => import('./components/ProfileModal'));
+const OnboardingModal = lazy(() => import('./components/OnboardingModal'));
+const ShareSummaryModal = lazy(() => import('./components/ShareSummaryModal'));
+const HabitsTab = lazy(() => import('./components/HabitsTab'));
+const BadHabitsTab = lazy(() => import('./components/BadHabitsTab'));
+const GoalsTab = lazy(() => import('./components/GoalsTab'));
+const CalendarTab = lazy(() => import('./components/CalendarTab'));
+const BrainTab = lazy(() => import('./components/BrainTab'));
+const PrayersTab = lazy(() => import('./components/PrayersTab'));
+const WorkTab = lazy(() => import('./components/WorkTab'));
+const FinanceTab = lazy(() => import('./components/FinanceTab'));
 
 export default function App() {
   const [session, setSession] = useState(null);
@@ -44,6 +46,8 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const [nowTime, setNowTime] = useState(new Date());
   const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
 
   const todayDayId = getTodayDayId();
   const [selectedDay, setSelectedDay] = useState(todayDayId);
@@ -171,9 +175,11 @@ export default function App() {
             dailyCheckIn: { ...base.dailyCheckIn, ...(cloud.dailyCheckIn || {}) },
             profile: { ...base.profile, ...(cloud.profile || {}), avatar: cloud.profile?.avatar || fallbackPhotoURL || '' },
             brainProgress: cloud.brainProgress || base.brainProgress,
+            onboardingDone: cloud.onboardingDone !== undefined ? cloud.onboardingDone : true,
+            hasSampleData: Boolean(cloud.hasSampleData),
           });
         } else {
-          setData({ ...createEmptyUserData(), profile: { bio: '', avatar: fallbackPhotoURL || '' } });
+          setData({ ...createEmptyUserData(), profile: { bio: '', avatar: fallbackPhotoURL || '' }, onboardingDone: false, hasSampleData: false });
         }
         setDataLoaded(true);
         return;
@@ -302,6 +308,62 @@ export default function App() {
       events.forEach((ev) => window.removeEventListener(ev, resetTimer));
     };
   }, [session]);
+
+  const handleOnboardingComplete = ({ name, firstGoal, firstHabit, includeSample }) => {
+    setSession((prev) => (prev ? { ...prev, name } : prev));
+    setData((prev) => {
+      const nextHabits = [];
+      if (firstHabit) nextHabits.push(firstHabit);
+      if (includeSample) {
+        nextHabits.push(
+          ...(prev.habits || []).map((h) => ({ ...h, isSample: true }))
+        );
+      }
+      const nextGoals = { ...(prev.goals || { daily: [], weekly: [], monthly: [], yearly: [] }) };
+      if (firstGoal) nextGoals.yearly = [firstGoal, ...(nextGoals.yearly || [])];
+      if (includeSample && (!firstGoal)) {
+        nextGoals.yearly = [
+          {
+            id: 'sample_g1',
+            area: 'التعلم والتطوير',
+            title: 'مثال: قراءة 6 كتب خلال السنة',
+            steps: [
+              { id: 'sg1', title: 'كتاب كل شهرين بمعدل 10 صفحات يومياً', done: false },
+              { id: 'sg2', title: 'تلخيص أهم فكرة بعد كل كتاب', done: false },
+            ],
+            comment: '',
+            isSample: true,
+          },
+        ];
+      }
+      const nextWork = includeSample
+        ? [{ id: 'sample_w1', title: 'مثال: مراجعة أولويات الأسبوع', project: 'تخطيط', priority: 'متوسطة', status: 'todo', isSample: true }]
+        : (prev.workTasks || []);
+      return {
+        ...prev,
+        habits: nextHabits.length ? nextHabits : prev.habits,
+        goals: nextGoals,
+        workTasks: nextWork,
+        onboardingDone: true,
+        hasSampleData: Boolean(includeSample),
+      };
+    });
+    playSuccessSound();
+    showToast('أهلاً بيك في مَسار — مساحتك جاهزة الآن');
+  };
+
+  const clearSampleData = () => {
+    setData((prev) => ({
+      ...prev,
+      habits: (prev.habits || []).filter((h) => !h.isSample),
+      workTasks: (prev.workTasks || []).filter((w) => !w.isSample),
+      goals: Object.fromEntries(
+        Object.entries(prev.goals || {}).map(([k, arr]) => [k, (arr || []).filter((g) => !g.isSample)])
+      ),
+      hasSampleData: false,
+    }));
+    showToast('تم مسح البيانات التجريبية بنجاح');
+  };
 
   const handleLogout = async () => {
     await logoutFirebase().catch(() => {});
@@ -986,6 +1048,11 @@ export default function App() {
     });
   }, [data.habits]);
 
+  const weeklyAvgPct = useMemo(() => {
+    if (!weeklyChartData.length) return 0;
+    return Math.round(weeklyChartData.reduce((a, b) => a + b.نسبة_الإنجاز, 0) / weeklyChartData.length);
+  }, [weeklyChartData]);
+
   const gregorianStr = nowTime.toLocaleDateString('ar-EG', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
   let hijriStr = '';
   try {
@@ -1090,49 +1157,81 @@ export default function App() {
         </div>
       )}
 
-      <ProfileModal
-        open={profileModalOpen}
-        onClose={() => setProfileModalOpen(false)}
-        session={session}
-        setSession={setSession}
-        data={data}
-        setData={setData}
-        playSuccessSound={playSuccessSound}
-        showToast={showToast}
-      />
+      <Suspense fallback={null}>
+        {profileModalOpen && (
+          <ProfileModal
+            open={profileModalOpen}
+            onClose={() => setProfileModalOpen(false)}
+            session={session}
+            setSession={setSession}
+            data={data}
+            setData={setData}
+            playSuccessSound={playSuccessSound}
+            showToast={showToast}
+          />
+        )}
+        {!data.onboardingDone && (
+          <OnboardingModal
+            open={!data.onboardingDone}
+            initialName={session?.name || ''}
+            onComplete={handleOnboardingComplete}
+          />
+        )}
+        {shareModalOpen && (
+          <ShareSummaryModal
+            open={shareModalOpen}
+            onClose={() => setShareModalOpen(false)}
+            userName={session?.name || ''}
+            habitsPercent={habitsPercent}
+            weeklyAvgPct={weeklyAvgPct}
+            prayersDoneCount={prayersDoneCount}
+            brainScore={data.brainScore || 0}
+            showToast={showToast}
+          />
+        )}
+      </Suspense>
 
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div>
-            <h1 className="text-base sm:text-lg font-bold text-slate-900">مَسار — منصة حياتي</h1>
-            <p className="text-xs text-slate-500">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:px-6 sm:py-3">
+          <div className="min-w-0">
+            <h1 className="truncate text-base sm:text-lg font-bold text-slate-900">مَسار — منصة حياتي</h1>
+            <p className="truncate text-[11px] sm:text-xs text-slate-500">
               {gregorianStr} {hijriStr ? `• ${hijriStr}` : ''} • <span className="font-mono font-bold text-emerald-600">{timeStr}</span>
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button onClick={exportBackup} className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100">
-              <Download className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">تصدير</span>
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <button
+              onClick={() => setShareModalOpen(true)}
+              aria-label="دعوة ومشاركة"
+              className="flex min-h-[38px] items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+            >
+              <Share2 className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">مشاركة</span>
             </button>
-            <label className="flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100">
+            <button onClick={exportBackup} aria-label="تصدير" className="hidden sm:flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100">
+              <Download className="h-3.5 w-3.5" />
+              <span>تصدير</span>
+            </button>
+            <label className="hidden sm:flex min-h-[38px] cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100">
               <Upload className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">استيراد</span>
+              <span>استيراد</span>
               <input type="file" accept=".json" onChange={handleImport} className="hidden" />
             </label>
-            <button onClick={handleLogout} className="flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-100">
+            <button onClick={handleLogout} aria-label="خروج" className="flex min-h-[38px] items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-100">
               <LogOut className="h-3.5 w-3.5" />
-              <span>خروج</span>
+              <span className="hidden sm:inline">خروج</span>
             </button>
           </div>
         </div>
 
-        <nav className="mx-auto flex max-w-7xl gap-1.5 overflow-x-auto px-4 pb-3 sm:px-6">
+        {/* Desktop top nav */}
+        <nav className="mx-auto hidden md:flex max-w-7xl gap-1.5 overflow-x-auto px-6 pb-3">
           {navItems.map((item) => (
             <button
               key={item.id}
               onClick={() => setActiveTab(item.id)}
-              className={`shrink-0 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs sm:text-sm font-medium transition ${
+              className={`shrink-0 whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-medium transition ${
                 activeTab === item.id ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
@@ -1142,17 +1241,98 @@ export default function App() {
         </nav>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
-        {activeTab === 'dashboard' && <DashboardTab ctx={ctx} />}
-        {activeTab === 'habits' && <HabitsTab ctx={ctx} />}
-        {activeTab === 'badHabits' && <BadHabitsTab ctx={ctx} />}
-        {activeTab === 'goals' && <GoalsTab ctx={ctx} />}
-        {activeTab === 'calendar' && <CalendarTab ctx={ctx} />}
-        {activeTab === 'brain' && <BrainTab ctx={ctx} />}
-        {activeTab === 'prayers' && <PrayersTab ctx={ctx} />}
-        {activeTab === 'work' && <WorkTab ctx={ctx} />}
-        {activeTab === 'finance' && <FinanceTab ctx={ctx} />}
+      <main className="mx-auto max-w-7xl px-3 py-4 pb-24 sm:px-6 sm:py-6 md:pb-8">
+        {data.hasSampleData && activeTab === 'dashboard' && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-900">
+            <span>تحتوي صفحتك على بيانات تجريبية لتسهيل البداية.</span>
+            <button onClick={clearSampleData} className="rounded-lg bg-sky-600 px-3 py-1.5 font-bold text-white hover:bg-sky-500">
+              مسح البيانات التجريبية
+            </button>
+          </div>
+        )}
+
+        <Suspense fallback={<div className="py-12 text-center text-sm font-medium text-slate-400">جاري فتح القسم...</div>}>
+          {activeTab === 'dashboard' && <DashboardTab ctx={ctx} />}
+          {activeTab === 'habits' && <HabitsTab ctx={ctx} />}
+          {activeTab === 'badHabits' && <BadHabitsTab ctx={ctx} />}
+          {activeTab === 'goals' && <GoalsTab ctx={ctx} />}
+          {activeTab === 'calendar' && <CalendarTab ctx={ctx} />}
+          {activeTab === 'brain' && <BrainTab ctx={ctx} />}
+          {activeTab === 'prayers' && <PrayersTab ctx={ctx} />}
+          {activeTab === 'work' && <WorkTab ctx={ctx} />}
+          {activeTab === 'finance' && <FinanceTab ctx={ctx} />}
+        </Suspense>
       </main>
+
+      {/* Mobile "More" Drawer */}
+      {moreMenuOpen && (
+        <div className="fixed inset-0 z-40 flex items-end bg-slate-900/40 md:hidden" onClick={() => setMoreMenuOpen(false)}>
+          <div className="w-full rounded-t-3xl bg-white p-5 pb-8 shadow-2xl space-y-3" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-bold text-slate-800">أقسام أخرى</span>
+              <button onClick={() => setMoreMenuOpen(false)} className="rounded-lg p-1 text-slate-400"><X className="h-5 w-5" /></button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { id: 'badHabits', label: 'عادات أبطلها' },
+                { id: 'brain', label: 'تنشيط الذاكرة' },
+                { id: 'prayers', label: 'الصلوات والعبادات' },
+                { id: 'work', label: 'العمل والتركيز' },
+                { id: 'finance', label: 'المصروفات' },
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  onClick={() => { setActiveTab(m.id); setMoreMenuOpen(false); }}
+                  className={`min-h-[46px] rounded-xl px-3 py-2.5 text-sm font-bold ${
+                    activeTab === m.id ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+              <button
+                onClick={() => { exportBackup(); setMoreMenuOpen(false); }}
+                className="min-h-[46px] rounded-xl bg-slate-100 px-3 py-2.5 text-sm font-medium text-slate-700"
+              >
+                تصدير نسخة
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile-First Thumb-Friendly Bottom Nav */}
+      <nav className="fixed bottom-0 inset-x-0 z-30 flex items-center justify-around border-t border-slate-200 bg-white/95 px-1 py-1.5 backdrop-blur-md md:hidden">
+        {[
+          { id: 'dashboard', label: 'الرئيسية', Icon: Home },
+          { id: 'habits', label: 'العادات', Icon: CheckSquare },
+          { id: 'goals', label: 'الأهداف', Icon: Target },
+          { id: 'calendar', label: 'الشهر', Icon: CalendarDays },
+        ].map(({ id, label, Icon }) => {
+          const active = activeTab === id;
+          return (
+            <button
+              key={id}
+              onClick={() => { setActiveTab(id); setMoreMenuOpen(false); }}
+              className={`flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-bold transition ${
+                active ? 'text-emerald-600 bg-emerald-50/70' : 'text-slate-500'
+              }`}
+            >
+              <Icon className="h-5 w-5" />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+        <button
+          onClick={() => setMoreMenuOpen((v) => !v)}
+          className={`flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-bold transition ${
+            moreMenuOpen ? 'text-emerald-600 bg-emerald-50/70' : 'text-slate-500'
+          }`}
+        >
+          <Menu className="h-5 w-5" />
+          <span>المزيد</span>
+        </button>
+      </nav>
     </div>
   );
 }
