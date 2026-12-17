@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { Camera, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Camera, Eye, EyeOff, ShieldCheck, Smartphone, Share } from 'lucide-react';
 import { updateUserAccount, requestPasswordChangeWithEmailConfirmation } from '../firebase';
+import { subscribeInstallState, promptInstall, isIOS } from '../lib/pwa';
 
 function resizeImageToDataUrl(file, maxSize = 256, quality = 0.8) {
   return new Promise((resolve, reject) => {
@@ -51,8 +52,15 @@ export default function ProfileModal({
   const [pwNotice, setPwNotice] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [install, setInstall] = useState({ canInstall: false, installed: false });
+  const [installNote, setInstallNote] = useState('');
+
+  useEffect(() => subscribeInstallState(setInstall), []);
 
   if (!open) return null;
+
+  const ios = isIOS();
+  const showInstall = !install.installed && (install.canInstall || ios);
 
   const handleAvatarUpload = async (e) => {
     const file = e.target.files?.[0];
@@ -231,6 +239,63 @@ export default function ProfileModal({
           </div>
           {pwNotice && <p className="mt-2 rounded-xl bg-emerald-50 px-3 py-2 text-[11px] text-emerald-800">{pwNotice}</p>}
         </div>
+
+        {showInstall && (
+          <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4" data-testid="install-card">
+            <div className="flex items-center gap-2">
+              <Smartphone className="h-4 w-4 text-emerald-700" />
+              <h4 className="text-sm font-bold text-slate-900">ثبّت التطبيق</h4>
+            </div>
+            {install.canInstall ? (
+              <>
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+                  خلي مَسار على شاشة موبايلك، يفتح على طول من غير متصفح وبدون نت.
+                </p>
+                <button
+                  type="button"
+                  data-testid="install-button"
+                  onClick={async () => {
+                    const result = await promptInstall();
+                    if (result === 'accepted') {
+                      setInstallNote('تم التثبيت، هتلاقي مَسار على شاشة موبايلك.');
+                      playSuccessSound?.();
+                    } else if (result === 'dismissed') {
+                      setInstallNote('ممكن تثبّته في أي وقت من هنا.');
+                    } else {
+                      setInstallNote('التثبيت مش متاح دلوقتي، جرّب من قائمة المتصفح.');
+                    }
+                  }}
+                  className="mt-3 w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white"
+                >
+                  ثبّت التطبيق
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+                  على الآيفون التثبيت بيتم من سفاري في خطوتين:
+                </p>
+                <ol className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-slate-700">
+                  <li className="flex items-start gap-1.5">
+                    <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-[10px] font-bold text-white">1</span>
+                    <span className="flex items-center gap-1">
+                      دوس زرار المشاركة
+                      <Share className="h-3.5 w-3.5 text-emerald-700" />
+                      اللي تحت في سفاري.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-1.5">
+                    <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-[10px] font-bold text-white">2</span>
+                    <span>اختار «إضافة إلى الشاشة الرئيسية».</span>
+                  </li>
+                </ol>
+              </>
+            )}
+            {installNote && (
+              <p className="mt-2 rounded-xl bg-white/70 px-3 py-2 text-[11px] text-emerald-800">{installNote}</p>
+            )}
+          </div>
+        )}
 
       </div>
     </div>
