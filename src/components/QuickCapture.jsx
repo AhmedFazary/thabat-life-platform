@@ -59,6 +59,9 @@ export function guessCapture(raw) {
 export default function QuickCapture({ addQuickItem, removeQuickItem, showToast, playSuccessSound }) {
   const [text, setText] = useState('');
   const [last, setLast] = useState(null);
+  // لو المستخدم ناوى يحوّلها لمصروف ومفيش مبلغ، بنسأله عليه بدل ما نسجّل صفر
+  const [pendingExpense, setPendingExpense] = useState(null);
+  const [expenseAmount, setExpenseAmount] = useState('');
 
   const submit = (e) => {
     e.preventDefault();
@@ -75,11 +78,32 @@ export default function QuickCapture({ addQuickItem, removeQuickItem, showToast,
 
   const reassign = (type) => {
     if (!last || type === last.type) return;
+    // مصروف من غير مبلغ = مفيش مصروف. بنطلب المبلغ الأول.
+    if (type === 'expense' && !(Number(last.amount) > 0)) {
+      setPendingExpense(type);
+      setExpenseAmount('');
+      return;
+    }
     removeQuickItem(last.type, last.id);
     const id = addQuickItem(type, last.text, last.amount);
     setLast({ ...last, id, type });
     playSuccessSound();
     showToast(`اتنقلت لـ ${LABEL[type]}`);
+  };
+
+  const confirmExpenseMove = () => {
+    const amount = Number(String(expenseAmount).replace(/[^0-9.]/g, ''));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      showToast('اكتب مبلغ أكبر من صفر');
+      return;
+    }
+    removeQuickItem(last.type, last.id);
+    const id = addQuickItem('expense', last.text, amount);
+    setLast({ ...last, id, type: 'expense', amount });
+    setPendingExpense(null);
+    setExpenseAmount('');
+    playSuccessSound();
+    showToast('اتحفظت في مصروف');
   };
 
   return (
@@ -110,7 +134,34 @@ export default function QuickCapture({ addQuickItem, removeQuickItem, showToast,
           <span className="text-[11px] font-medium text-slate-500">
             اتحفظت في {LABEL[last.type]} — غلط؟
           </span>
-          {CAPTURE_TYPES.filter((t) => t.id !== last.type).map((t) => (
+          {pendingExpense && (
+            <span className="flex w-full items-center gap-1.5 rounded-xl bg-amber-50 p-2">
+              <input
+                type="number"
+                inputMode="decimal"
+                value={expenseAmount}
+                onChange={(e) => setExpenseAmount(e.target.value)}
+                placeholder="المبلغ؟"
+                aria-label="مبلغ المصروف"
+                className="w-24 rounded-lg border border-amber-300 px-2 py-1 text-[11px]"
+              />
+              <button
+                type="button"
+                onClick={confirmExpenseMove}
+                className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white"
+              >
+                سجّل المصروف
+              </button>
+              <button
+                type="button"
+                onClick={() => { setPendingExpense(null); setExpenseAmount(''); }}
+                className="rounded-lg border border-amber-200 px-2 py-1 text-[11px] text-amber-800"
+              >
+                إلغاء
+              </button>
+            </span>
+          )}
+          {!pendingExpense && CAPTURE_TYPES.filter((t) => t.id !== last.type).map((t) => (
             <button
               key={t.id}
               type="button"

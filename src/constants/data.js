@@ -321,7 +321,7 @@ function vibrate(ms) {
   }
 }
 
-// تِك قصير نضيف: نغمة عالية سريعة + تأكيد أخف بعدها
+// نغمة الإنجاز الأصلية للتطبيق (C5 - E5 - G5) — رجّعناها زي ما كانت
 export function playSuccessSound() {
   vibrate(12);
   if (getSoundMuted()) return;
@@ -329,34 +329,23 @@ export function playSuccessSound() {
   if (!ctx) return;
   try {
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-    const t = ctx.currentTime + 0.001;
+    const now = ctx.currentTime + 0.001;
     const master = ctx.createGain();
-    master.gain.value = 0.9;
+    master.gain.value = 1;
     master.connect(ctx.destination);
-
-    const tick = ctx.createOscillator();
-    const tickGain = ctx.createGain();
-    tick.type = 'triangle';
-    tick.frequency.setValueAtTime(1046.5, t); // C6
-    tickGain.gain.setValueAtTime(0.0001, t);
-    tickGain.gain.exponentialRampToValueAtTime(0.16, t + 0.006);
-    tickGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
-    tick.connect(tickGain);
-    tickGain.connect(master);
-    tick.start(t);
-    tick.stop(t + 0.09);
-
-    const confirm = ctx.createOscillator();
-    const confirmGain = ctx.createGain();
-    confirm.type = 'sine';
-    confirm.frequency.setValueAtTime(1568, t + 0.055); // G6
-    confirmGain.gain.setValueAtTime(0.0001, t + 0.055);
-    confirmGain.gain.exponentialRampToValueAtTime(0.09, t + 0.062);
-    confirmGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
-    confirm.connect(confirmGain);
-    confirmGain.connect(master);
-    confirm.start(t + 0.055);
-    confirm.stop(t + 0.18);
+    const notes = [523.25, 659.25, 783.99];
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.06);
+      gain.gain.setValueAtTime(0.08, now + idx * 0.06);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.18);
+      osc.connect(gain);
+      gain.connect(master);
+      osc.start(now + idx * 0.06);
+      osc.stop(now + idx * 0.06 + 0.19);
+    });
   } catch {
     // تجاهل لو المتصفح منع الصوت
   }

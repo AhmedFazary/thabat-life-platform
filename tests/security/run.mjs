@@ -4,15 +4,16 @@
  * التشغيل من جذر المشروع:
  *   node tests/security/run.mjs
  *
- * بيشغّل vite بإعداد vite.privacy-lock.config.js (بيستبدل src/firebase بالوهمي)
+ * بيشغّل vite بإعداد vite.mock.config.js (بيستبدل src/firebase بالوهمي)
  * وبيستخدم Chrome الموجود على الجهاز عن طريق playwright-core.
  */
 import { spawn } from 'node:child_process';
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const PORT = 5199;
 const BASE = `http://localhost:${PORT}`;
-const APP_URL = `${BASE}/tests/privacy-lock/index.html`;
+const APP_URL = `${BASE}/tests/mock/index.html`;
 const SHOTS = process.env.SHOTS_DIR || '/downloads';
 const DOC_KEY = 'masar-test:doc';
 const CALLS_KEY = 'masar-test:calls';
@@ -29,7 +30,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function startServer() {
   const child = spawn(
     process.execPath,
-    [path.join('node_modules', 'vite', 'bin', 'vite.js'), '--config', 'vite.privacy-lock.config.js'],
+    [path.join('node_modules', 'vite', 'bin', 'vite.js'), '--config', 'vite.mock.config.js'],
     { cwd: process.cwd(), stdio: ['ignore', 'pipe', 'pipe'] }
   );
   let out = '';
@@ -78,11 +79,11 @@ async function main() {
 
   try {
     await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('text=أهم 3 مهام النهارده', { timeout: 20000 });
+    await page.waitForSelector('text=أهم مهام النهاردة', { timeout: 20000 });
 
     // ── 1) الرئيسية: 3 بلوكات بس + الكتابة السريعة ──
-    check('dashboard shows block 1 (top 3 tasks)', await page.locator('text=أهم 3 مهام النهارده').isVisible());
-    check('dashboard shows block 2 (next habit)', await page.locator('text=العادة الجاية').isVisible());
+    check('dashboard shows block 1 (top 3 tasks)', await page.locator('text=أهم مهام النهاردة').isVisible());
+    check('dashboard shows block 2 (top habits)', await page.locator('text=أهم عاداتك').isVisible());
     check('dashboard shows block 3 (money)', await page.locator('text=فلوس شهر').isVisible());
     check('dashboard no longer shows the 4 KPI row', (await page.locator('text=نقاط تنشيط الدماغ').count()) === 0);
     check('quick capture input is on the dashboard', await page.getByPlaceholder('اكتب أي حاجة').isVisible());
@@ -119,6 +120,12 @@ async function main() {
     doc = await readDoc();
     check('goal capture lands in goals', ((doc.goals || {}).daily || []).some((g) => g.title.includes('وزن 80')));
 
+    await captureSubmit('راجع التقرير بكرة الصبح');
+    doc = await readDoc();
+    const txAll = Object.keys(doc.transactionsByMonth || {}).flatMap((k) => doc.transactionsByMonth[k] || []);
+    check('a task-like sentence with no amount never lands in finance', !txAll.some((t) => t.title.includes('راجع التقرير')));
+    check('it is saved as a task instead', (doc.workTasks || []).some((t) => t.title.includes('راجع التقرير')));
+
     await captureSubmit('فكرة مشروع صغير في بورسعيد');
     doc = await readDoc();
     check('plain text is saved as a note', (doc.notes || []).some((n) => n.text.includes('فكرة مشروع')));
@@ -145,22 +152,35 @@ async function main() {
     await captureSubmit('ابعت التقرير بكرة الصبح');
     const beforeCorrect = await readDoc();
     const taskCountBefore = (beforeCorrect.workTasks || []).length;
+    // مهمة من غير مبلغ: ممنوع تتحول لمصروف صفر — لازم يطلب المبلغ
     await page.getByRole('button', { name: 'مصروف', exact: true }).first().click();
+    await sleep(300);
+    const txBeforeAmount = Object.keys(beforeCorrect.transactionsByMonth || {}).flatMap(
+      (k) => beforeCorrect.transactionsByMonth[k] || []
+    );
+    const midDoc = await readDoc();
+    const txMid = Object.keys(midDoc.transactionsByMonth || {}).flatMap((k) => midDoc.transactionsByMonth[k] || []);
+    check('moving a task to expense asks for an amount first', (await page.getByLabel('مبلغ المصروف').count()) > 0);
+    check('no zero-amount expense is created', txMid.length === txBeforeAmount.length && !txMid.some((t) => !(Number(t.amount) > 0)));
+    await page.getByLabel('مبلغ المصروف').fill('75');
+    await page.getByRole('button', { name: 'سجّل المصروف' }).click();
     await sleep(950);
     const afterCorrect = await readDoc();
     const txAfter = (afterCorrect.transactionsByMonth || {})[Object.keys(afterCorrect.transactionsByMonth || {})[0]] || [];
     check(
       'one-tap correction re-files the item',
-      (afterCorrect.workTasks || []).length === taskCountBefore - 1 && txAfter.some((t) => t.title.includes('التقرير'))
+      (afterCorrect.workTasks || []).length === taskCountBefore - 1 &&
+        txAfter.some((t) => t.title.includes('التقرير') && Number(t.amount) === 75)
     );
+    check('every saved transaction has a positive amount', txAfter.every((t) => Number(t.amount) > 0));
 
     // ── 4) تاب الملاحظات: قراءة وتعديل وحذف ──
     await page.getByRole('button', { name: 'ملاحظاتي' }).first().click();
-    await page.waitForSelector('text=أي حاجة تكتبها في الكتابة السريعة', { timeout: 10000 });
+    await page.getByPlaceholder('اكتب ملاحظة...').waitFor({ timeout: 10000 });
     check('notes tab lists the captured note', (await page.locator('text=فكرة مشروع صغير').count()) > 0);
     const notesBefore = ((await readDoc()).notes || []).length;
     await page.locator('button[aria-label="تعديل الملاحظة"]').first().click();
-    const noteArea = page.locator('textarea').first();
+    const noteArea = page.getByLabel('تعديل نص الملاحظة');
     await noteArea.fill('ملاحظة بعد التعديل 55');
     await page.getByRole('button', { name: 'حفظ' }).first().click();
     await sleep(950);
@@ -176,12 +196,16 @@ async function main() {
     await page.getByRole('button', { name: 'إنجازي' }).first().click();
     await page.waitForSelector('text=نسبة الإنجاز', { timeout: 10000 });
     check('stats shows overall percentage', (await page.locator('text=نسبة الإنجاز — الأسبوع ده').count()) > 0);
-    await page.getByRole('button', { name: 'شهر', exact: true }).click();
+    await page.getByRole('button', { name: 'يومي', exact: true }).click();
     await sleep(300);
+    check('stats has a daily view', (await page.locator('text=نسبة الإنجاز — النهاردة').count()) > 0);
+    await page.getByRole('button', { name: 'شهري', exact: true }).click();
+    await sleep(400);
     check('stats month view switches', (await page.locator('text=نسبة الإنجاز — الشهر ده').count()) > 0);
-    await page.getByRole('button', { name: 'سنة', exact: true }).click();
-    await sleep(300);
-    check('stats year view switches', (await page.locator('text=نسبة الإنجاز — السنة دي').count()) > 0);
+    check('monthly view keeps the running total', (await page.locator('text=التراكمي من أول السنة').count()) > 0);
+    await page.getByRole('button', { name: 'سنوي', exact: true }).click();
+    await sleep(400);
+    check('stats has a yearly view', (await page.locator('text=نسبة الإنجاز — السنة دي').count()) > 0);
     await page.screenshot({ path: `${SHOTS}/masar-stats-390.png`, fullPage: true });
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await sleep(300);
@@ -273,15 +297,122 @@ async function main() {
     // ── 10) الدخول تاني ثم الخروج التلقائي بعد عدم النشاط ──
     await page.evaluate(() => localStorage.removeItem('masar-test:logged-out'));
     await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('text=أهم 3 مهام النهارده', { timeout: 20000 });
+    await page.waitForSelector('text=أهم مهام النهاردة', { timeout: 20000 });
     await page.evaluate(() => localStorage.setItem('masar_idle_ms', '1500'));
     await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('text=أهم 3 مهام النهارده', { timeout: 20000 });
+    await page.waitForSelector('text=أهم مهام النهاردة', { timeout: 20000 });
     await sleep(2600);
     const loggedOut = await page.evaluate((k) => localStorage.getItem(k) === '1', LOGOUT_KEY);
     check('idle auto-logout signs the user out', loggedOut);
     await page.waitForSelector('text=سجل دخولك لحفظ ومزامنة بياناتك', { timeout: 10000 });
     await page.evaluate(() => localStorage.removeItem('masar_idle_ms'));
+
+    // ── 10b) ملاحظة جديدة من التاب نفسه + صورة مع الملاحظة ──
+    await page.evaluate(() => localStorage.removeItem('masar-test:logged-out'));
+    await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('text=أهم مهام النهاردة', { timeout: 20000 });
+    await page.getByRole('button', { name: 'ملاحظاتي' }).first().click();
+    await sleep(300);
+    await page.getByPlaceholder('اكتب ملاحظة...').fill('ملاحظة مكتوبة من التاب 91');
+    await page.getByRole('button', { name: 'أضف الملاحظة' }).click();
+    await sleep(950);
+    doc = await readDoc();
+    check('note can be added from the notes tab', (doc.notes || []).some((n) => n.text.includes('ملاحظة مكتوبة من التاب 91')));
+
+    const pngBytes = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M+AFzCOKhhVMAoVAwB1WgL1n2y0WQAAAABJRU5ErkJggg==',
+      'base64'
+    );
+    const photoPath = '/tmp/masar-note-photo.png';
+    await writeFile(photoPath, pngBytes);
+    await page.getByPlaceholder('اكتب ملاحظة...').fill('ملاحظة بصورتها 92');
+    await page.locator('input[type="file"][accept="image/*"]').first().setInputFiles(photoPath);
+    await sleep(600);
+    await page.getByRole('button', { name: 'أضف الملاحظة' }).click();
+    await sleep(1100);
+    doc = await readDoc();
+    const photoNote = (doc.notes || []).find((n) => n.text.includes('ملاحظة بصورتها 92'));
+    check('note keeps its photo', Boolean(photoNote && String(photoNote.photo || '').startsWith('data:image/')));
+
+    // ── 10c) الإحصائيات: التراكمي في السنة ──
+    await page.getByRole('button', { name: 'إنجازي' }).first().click();
+    await sleep(400);
+    await page.getByRole('button', { name: 'شهري', exact: true }).click();
+    await sleep(500);
+    check('monthly view shows the cumulative column', (await page.locator('th', { hasText: 'التراكمي' }).count()) > 0);
+
+    // ── 10d) المزيد: كروت بأيقونات ووصف ──
+    await page.getByRole('button', { name: 'المزيد' }).first().click();
+    await sleep(300);
+    check('more screen shows described cards', (await page.locator('text=مهام المشاريع ومؤقت 25 دقيقة').count()) > 0);
+    check('more screen still opens every section', (await page.locator('button', { hasText: 'جدول الشهر' }).count()) > 0);
+    await page.getByRole('button', { name: 'المزيد' }).first().click();
+    await sleep(200);
+
+    // ── 10e) الفلوس: لصق رسالة تحويل + استيراد كشف CSV ──
+    await page.getByRole('button', { name: 'فلوسي' }).first().click();
+    await sleep(400);
+    await page.getByPlaceholder('مثال: تم خصم 250.00 ج.م من حسابك عبر إنستاباي — تحويل إلى أحمد').fill(
+      'تم خصم 250.00 ج.م من حسابك عبر إنستاباي - تحويل إلى أحمد'
+    );
+    await page.getByRole('button', { name: 'اقرأ الرسالة' }).click();
+    await sleep(400);
+    check('pasted transfer message is understood', (await page.locator('text=اللي فهمته').count()) > 0);
+    check('payment method is classified (transfer)', (await page.locator('button', { hasText: 'تحويل' }).count()) > 0);
+    await page.getByRole('button', { name: 'سجّل الحركة' }).click();
+    await sleep(950);
+    doc = await readDoc();
+    const monthKeys = Object.keys(doc.transactionsByMonth || {});
+    const allTx = monthKeys.flatMap((k) => doc.transactionsByMonth[k] || []);
+    const imported = allTx.find((t) => Number(t.amount) === 250);
+    check('parsed transfer is saved with its method', Boolean(imported && imported.method === 'transfer'));
+
+    const csvPath = '/tmp/masar-statement.csv';
+    await writeFile(
+      csvPath,
+      'التاريخ,البيان,مدين,دائن\n2026-12-01,سوبر ماركت,120.50,\n2026-12-02,تحويل وارد من شركة,,900\n'
+    );
+    await page.locator('input[type="file"][accept*=".csv"]').first().setInputFiles(csvPath);
+    await sleep(700);
+    check('csv statement is parsed in the browser', (await page.locator('text=اتقرأ 2 حركة').count()) > 0);
+    await page.getByRole('button', { name: /أضف 2 حركة/ }).click();
+    await sleep(950);
+    doc = await readDoc();
+    const txAfterImport = Object.keys(doc.transactionsByMonth || {}).flatMap((k) => doc.transactionsByMonth[k] || []);
+    check('statement rows are added to the month', txAfterImport.some((t) => Number(t.amount) === 120.5) && txAfterImport.some((t) => Number(t.amount) === 900 && t.type === 'income'));
+    await page.screenshot({ path: `${SHOTS}/masar-finance-import-390.png`, fullPage: true });
+
+    // ── 10f) المهام: مجموعات + صف بعنوان وموعد + زر إضافة ──
+    await page.getByRole('button', { name: 'المزيد' }).first().click();
+    await sleep(250);
+    await page.getByRole('button', { name: /العمل والتركيز/ }).first().click();
+    await sleep(500);
+    await page.getByRole('button', { name: 'إضافة مهمة' }).first().click();
+    await sleep(200);
+    const defaultDue = await page.getByLabel('موعد المهمة').inputValue();
+    check('new task date defaults to today', defaultDue === new Date().toISOString().slice(0, 10), defaultDue);
+    await page.getByLabel('اسم المهمة الجديدة').fill('مهمة بموعد بكرة 77');
+    await page.getByLabel('موعد المهمة').fill(new Date(Date.now() + 86400000).toISOString().slice(0, 10));
+    await page.getByRole('button', { name: 'إضافة', exact: true }).last().click();
+    await sleep(950);
+    doc = await readDoc();
+    const newTask = (doc.workTasks || []).find((t) => t.title.includes('مهمة بموعد بكرة 77'));
+    check('task added from the + button keeps its due date', Boolean(newTask && newTask.due));
+    check(
+      'old tasks with no due date stay in the safe bucket',
+      (await page.locator('text=بدون موعد').count()) > 0 && (await page.locator('text=مهمة شغل تجريبية').count()) > 0
+    );
+        check('task screen groups by due date', (await page.locator('text=بكرة').count()) > 0 && (await page.locator('text=مهمة بموعد بكرة 77').count()) > 0);
+    await page.screenshot({ path: `${SHOTS}/masar-tasks-390.png`, fullPage: true });
+
+    // ── 10g) شريط الأسبوع في الرئيسية بيفتح الإحصائيات على الأسبوعي ──
+    await page.getByRole('button', { name: 'النهاردة' }).first().click();
+    await sleep(500);
+    check('home shows a compact weekly strip', (await page.locator('text=إنجاز الأسبوع').count()) > 0);
+    await page.locator('button', { hasText: 'إنجاز الأسبوع' }).first().click();
+    await sleep(600);
+    check('weekly strip opens stats on the weekly view', (await page.locator('text=نسبة الإنجاز — الأسبوع ده').count()) > 0);
+    await page.screenshot({ path: `${SHOTS}/masar-home-week-strip-390.png`, fullPage: true });
 
     // ── 11) حساب جديد: إعداد أول مرة من غير أي بيانات تجريبية ──
     await page.evaluate(() => {
@@ -309,6 +440,39 @@ async function main() {
     check('first-run marks setup as done', freshDoc.setupDone === true);
     check('first-run does not inject demo habits', freshHabits === 1);
     await page.screenshot({ path: `${SHOTS}/masar-after-first-run-390.png`, fullPage: true });
+
+    // ── 11b) مستند مشفر قديم: ممنوع عرض بيانات ناقصة أو الكتابة فوقه ──
+    await page.evaluate(() => {
+      localStorage.setItem(
+        'masar-test:doc',
+        JSON.stringify({ encrypted: true, lockVersion: 1, cipher: 'AES-GCM', salt: 'x', iv: 'y', ciphertext: 'z' })
+      );
+      localStorage.setItem('masar-test:writes', '0');
+      localStorage.removeItem('masar-test:logged-out');
+    });
+    await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('text=تعذر تحميل بياناتك', { timeout: 20000 });
+    check('legacy encrypted document shows a clear message', (await page.locator('text=بصيغة مشفرة من نسخة قديمة').count()) > 0);
+    check('no write happens over a legacy encrypted document', (await page.evaluate(() => Number(localStorage.getItem('masar-test:writes') || 0))) === 0);
+    check('no lock UI is rendered anywhere', (await page.locator('text=قفل الخصوصية').count()) === 0);
+    await page.screenshot({ path: `${SHOTS}/masar-legacy-encrypted-390.png`, fullPage: true });
+
+    // ── 11c) الفتح السريع: كاش محلي بدل شاشة انتظار ──
+    await page.evaluate(() => {
+      localStorage.removeItem('masar-test:logged-out');
+      localStorage.setItem('masar-test:load-delay', '800'); // شبكة بطيئة زي الواقع
+    });
+    await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('text=أهم مهام النهاردة', { timeout: 20000 });
+    await sleep(1200); // نخلي الكاش يتكتب بعد المزامنة
+    const t0 = Date.now();
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    const sawLoadingText = await page.evaluate(() => document.body.innerText.includes('جاري تحميل بياناتك'));
+    await page.waitForSelector('text=أهم مهام النهاردة', { timeout: 20000 });
+    const warmMs = Date.now() - t0;
+    check('warm start never shows the old loading screen', !sawLoadingText);
+    check('warm start paints from cache before the network answers', warmMs < 700, `${warmMs}ms with an 800ms network delay`);
+    await page.evaluate(() => localStorage.removeItem('masar-test:load-delay'));
 
     // ── 12) مفيش أخطاء JS ──
     const realErrors = errors.filter((e) => !/favicon|Failed to load resource/i.test(e));

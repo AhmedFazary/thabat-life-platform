@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Camera, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { updateUserAccount, requestPasswordChangeWithEmailConfirmation } from '../firebase';
-import PrivacyLockSection from './PrivacyLockSection';
 
 function resizeImageToDataUrl(file, maxSize = 256, quality = 0.8) {
   return new Promise((resolve, reject) => {
@@ -42,7 +41,6 @@ export default function ProfileModal({
   setData,
   playSuccessSound,
   showToast,
-  privacyLock,
 }) {
   const [editName, setEditName] = useState(session?.name || '');
   const [editBio, setEditBio] = useState(data.profile?.bio || '');
@@ -234,16 +232,6 @@ export default function ProfileModal({
           {pwNotice && <p className="mt-2 rounded-xl bg-emerald-50 px-3 py-2 text-[11px] text-emerald-800">{pwNotice}</p>}
         </div>
 
-        {privacyLock && (
-          <PrivacyLockSection
-            status={privacyLock.status}
-            busy={privacyLock.busy}
-            cryptoAvailable={privacyLock.cryptoAvailable}
-            onEnable={privacyLock.onEnable}
-            onDisable={privacyLock.onDisable}
-            onExportBackup={privacyLock.onExportBackup}
-          />
-        )}
       </div>
     </div>
   );

@@ -1,10 +1,11 @@
-import React from 'react';
-import { Trash2, MessageSquareText, Calendar } from 'lucide-react';
+import React, { useState } from 'react';
+import { Trash2, MessageSquareText, Calendar, Upload, FileText, Check, Wallet, CreditCard, ArrowLeftRight } from 'lucide-react';
+import { parseTransferMessage, parseStatementCsv, SUPPORTED_STATEMENT_FORMATS, PAYMENT_METHODS } from '../lib/financeParse';
 import { ResponsiveContainer, Tooltip, PieChart, Pie, Cell } from 'recharts';
 
 export default function FinanceTab({ ctx }) {
   const {
-    session, data, setData, setActiveTab, showToast, openProfileModal,
+    session, data, setData, setActiveTab, showToast, playSuccessSound, openProfileModal,
     selectedDay, setSelectedDay, todayHabitsDone, habitsPercent, prayersDoneCount, prayersPercent,
     dailyTip, weeklyChartData, todayDayId,
     newHabitTitle, setNewHabitTitle, newHabitTime, setNewHabitTime, newHabitCat, setNewHabitCat,
@@ -34,9 +35,72 @@ export default function FinanceTab({ ctx }) {
     addWorkTask, cycleTaskStatus, deleteWorkTask,
     financeSummary, smsText, setSmsText, handleParseBankSms,
     newTxTitle, setNewTxTitle, newTxAmount, setNewTxAmount, newTxType, setNewTxType,
+    addTransactionToMonth, importTransactions,
     handleAddTransaction, monthTransactions, deleteTransaction, financePieData,
     exportBackup, handleImport,
   } = ctx;
+
+  const [preview, setPreview] = useState(null);
+  const [stmt, setStmt] = useState(null);
+  const [fileError, setFileError] = useState('');
+
+  const readMessage = () => {
+    const result = parseTransferMessage(smsText);
+    if (!result.ok) {
+      setPreview(null);
+      showToast(result.reason || 'مش قادر أقرا الرسالة');
+      return;
+    }
+    setPreview(result);
+  };
+
+  const savePreview = () => {
+    if (!preview) return;
+    addTransactionToMonth(
+      (preview.title || '').trim() || (preview.type === 'income' ? 'وارد' : 'مصروف'),
+      preview.amount,
+      preview.type,
+      'رسالة / تحويل',
+      preview.method
+    );
+    playSuccessSound();
+    showToast(`اتسجلت ${preview.amount.toLocaleString('ar-EG-u-nu-latn')} ج.م`);
+    setPreview(null);
+    setSmsText('');
+  };
+
+  const readFile = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setFileError('');
+    setStmt(null);
+    if (file.size > 4 * 1024 * 1024) {
+      setFileError('الملف كبير أوي (أكتر من 4 ميجا). قسّمه أو صدّر شهر واحد بس.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => setFileError('مش قادر أقرا الملف.');
+    reader.onload = (ev) => {
+      const parsed = parseStatementCsv(String(ev.target.result || ''));
+      if (!parsed.ok) {
+        setFileError(parsed.reason || 'مش قادر أقرا الكشف.');
+        return;
+      }
+      setStmt(parsed);
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const saveStatement = () => {
+    if (!stmt?.rows?.length) return;
+    const n = importTransactions(stmt.rows, 'كشف حساب');
+    playSuccessSound();
+    showToast(`اتضاف ${n} حركة على شهر ${selectedMonth}`);
+    setStmt(null);
+  };
+
+  const METHOD_ICON = { cash: Wallet, transfer: ArrowLeftRight, card: CreditCard };
 
   return (
           <div className="space-y-6">
@@ -54,13 +118,89 @@ export default function FinanceTab({ ctx }) {
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
               <div className="space-y-6 lg:col-span-2">
-                <form onSubmit={handleParseBankSms} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                  <div className="mb-2 flex items-center gap-2 font-bold text-sky-600"><MessageSquareText className="h-5 w-5" /><span>استيراد من رسالة البنك أو المحفظة (SMS)</span></div>
-                  <div className="flex flex-col gap-2 sm:flex-row">
-                    <input type="text" value={smsText} onChange={(e) => setSmsText(e.target.value)} placeholder="الصق نص رسالة البنك أو إنستاباي هنا..." className="flex-1 rounded-xl border border-slate-300 px-4 py-2.5 text-sm" />
-                    <button type="submit" className="whitespace-nowrap rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-bold text-white">قراءة وتسجيل</button>
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+                  <div className="flex items-center gap-2 font-bold text-sky-600">
+                    <MessageSquareText className="h-5 w-5" />
+                    <span>استيراد حركة برسالة أو كشف حساب</span>
                   </div>
-                </form>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-600">الصق نص رسالة تحويل أو دفع (بنك / إنستاباي / محفظة)</label>
+                    <textarea
+                      rows={2}
+                      value={smsText}
+                      onChange={(e) => { setSmsText(e.target.value); setPreview(null); }}
+                      placeholder="مثال: تم خصم 250.00 ج.م من حسابك عبر إنستاباي — تحويل إلى أحمد"
+                      className="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm"
+                    />
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <button type="button" onClick={readMessage} className="rounded-xl bg-sky-600 px-4 py-2 text-sm font-bold text-white">اقرأ الرسالة</button>
+                      <span className="text-[11px] text-slate-500">بيقرا المبلغ والنوع وطريقة الدفع لوحده</span>
+                    </div>
+                  </div>
+
+                  {preview && (
+                    <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-sky-900">اللي فهمته</span>
+                        <span className="text-lg font-extrabold text-sky-900">{preview.amount.toLocaleString('ar-EG-u-nu-latn')} ج.م</span>
+                      </div>
+                      <input
+                        type="text"
+                        value={preview.title}
+                        onChange={(e) => setPreview({ ...preview, title: e.target.value })}
+                        className="w-full rounded-lg border border-sky-200 bg-white px-3 py-1.5 text-sm"
+                      />
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {[{ id: 'expense', label: 'مصروف' }, { id: 'income', label: 'دخل' }].map((t) => (
+                          <button key={t.id} type="button" onClick={() => setPreview({ ...preview, type: t.id })} className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${preview.type === t.id ? 'bg-sky-600 text-white' : 'bg-white text-slate-600 border border-slate-200'}`}>{t.label}</button>
+                        ))}
+                        <span className="mx-1 h-4 w-px bg-sky-200" />
+                        {PAYMENT_METHODS.map((m) => {
+                          const Icon = METHOD_ICON[m.id] || Wallet;
+                          return (
+                            <button key={m.id} type="button" onClick={() => setPreview({ ...preview, method: m.id })} className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold ${preview.method === m.id ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-200'}`}>
+                              <Icon className="h-3 w-3" /> {m.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div className="flex gap-2 pt-1">
+                        <button type="button" onClick={savePreview} className="flex items-center gap-1 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white"><Check className="h-4 w-4" /> سجّل الحركة</button>
+                        <button type="button" onClick={() => setPreview(null)} className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600">إلغاء</button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="border-t border-slate-100 pt-3">
+                    <label className="mb-1 block text-xs font-medium text-slate-600">أو ارفع كشف حساب (CSV / TSV)</label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700">
+                        <Upload className="h-4 w-4" />
+                        اختار ملف
+                        <input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" onChange={readFile} className="hidden" />
+                      </label>
+                      <span className="text-[11px] text-slate-500">كل حاجة بتتقرأ على جهازك، مفيش رفع لأي سيرفر</span>
+                    </div>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">{SUPPORTED_STATEMENT_FORMATS}</p>
+                    {fileError && <p className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-[11px] text-rose-700">{fileError}</p>}
+                    {stmt && (
+                      <div className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+                        <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
+                          <FileText className="h-4 w-4" />
+                          اتقرأ {stmt.rows.length} حركة{stmt.skipped ? ` (تخطينا ${stmt.skipped} صف من غير مبلغ)` : ''}
+                        </div>
+                        <ul className="mt-1.5 space-y-0.5 text-[11px] text-emerald-900/90">
+                          {stmt.rows.slice(0, 3).map((r, i) => (
+                            <li key={i}>• {r.title} — {r.amount.toLocaleString('ar-EG-u-nu-latn')} ج.م ({r.type === 'income' ? 'دخل' : 'مصروف'})</li>
+                          ))}
+                          {stmt.rows.length > 3 && <li>• و{stmt.rows.length - 3} كمان…</li>}
+                        </ul>
+                        <button type="button" onClick={saveStatement} className="mt-2 flex items-center gap-1 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white"><Check className="h-4 w-4" /> أضف {stmt.rows.length} حركة</button>
+                      </div>
+                    )}
+                  </div>
+                </div>
 
                 <form onSubmit={handleAddTransaction} className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:grid-cols-4">
                   <input type="text" value={newTxTitle} onChange={(e) => setNewTxTitle(e.target.value)} placeholder="المصروف أو الدخل..." className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm sm:col-span-2" />

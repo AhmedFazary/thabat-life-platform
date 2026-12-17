@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Download, Upload, LogOut, Volume2, VolumeX, Home, Repeat, Wallet, BarChart3, StickyNote, MoreHorizontal, X, ChevronLeft } from 'lucide-react';
+import { Download, Upload, LogOut, Volume2, VolumeX, Home, Repeat, Wallet, BarChart3, StickyNote, MoreHorizontal, X, ChevronLeft, ListChecks, Moon, Target, ShieldOff, CalendarDays, Brain } from 'lucide-react';
 import {
   isFirebaseConfigured,
   logoutFirebase,
@@ -9,15 +9,6 @@ import {
   connectGoogleCalendar,
   fetchTodayGoogleCalendarEvents,
 } from './firebase';
-import {
-  isEncryptedDocument,
-  isWebCryptoAvailable,
-  readLockInfo,
-  createLockedDocument,
-  sealDataWithKey,
-  unlockDocument,
-  PrivacyLockError,
-} from './lib/privacyLock';
 import {
   DEFAULT_PRAYERS,
   WEEK_DAYS,
@@ -35,7 +26,6 @@ import {
   createEmptyUserData,
 } from './constants/data';
 import AuthScreen from './components/AuthScreen';
-import PrivacyLockScreen from './components/PrivacyLockScreen';
 import ProfileModal from './components/ProfileModal';
 import DashboardTab from './components/DashboardTab';
 import FirstRunSetup from './components/FirstRunSetup';
@@ -50,10 +40,34 @@ const FinanceTab = React.lazy(() => import('./components/FinanceTab'));
 const NotesTab = React.lazy(() => import('./components/NotesTab'));
 const StatsTab = React.lazy(() => import('./components/StatsTab'));
 
+// ── كاش محلي لكل حساب: الشاشة بتظهر فورًا من آخر نسخة، وبعدها بنزامن مع Firestore ──
+const CACHE_PREFIX = 'masar_cache_';
+
+function readCachedSnapshot(uid) {
+  try {
+    const raw = localStorage.getItem(CACHE_PREFIX + uid);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedSnapshot(uid, snapshot) {
+  try {
+    localStorage.setItem(CACHE_PREFIX + uid, JSON.stringify(snapshot));
+  } catch {
+    // التخزين المحلي ممكن يكون ممتلئ أو مقفول — مش مشكلة، بنكمل من غير كاش
+  }
+}
+
 export default function App() {
   const [session, setSession] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [dataLoaded, setDataLoaded] = useState(false);
+  const [cachePainted, setCachePainted] = useState(false);
+  const [showSkeleton, setShowSkeleton] = useState(false);
   const [loadError, setLoadError] = useState(null);
   const [data, setData] = useState(createEmptyUserData);
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -101,15 +115,8 @@ export default function App() {
   // مفتاح كتم صوت الإنجاز
   const [soundMuted, setSoundMutedState] = useState(() => getSoundMuted());
   const [moreOpen, setMoreOpen] = useState(false);
+  const [statsPeriod, setStatsPeriod] = useState('week');
 
-  // قفل الخصوصية (اختياري): off = بيانات عادية، locked = مستند مشفر مستني الكلمة، unlocked = مفتوح
-  const [lockStatus, setLockStatus] = useState('off');
-  const [lockBusy, setLockBusy] = useState(false);
-  const [lockError, setLockError] = useState('');
-  const lockKeyRef = useRef(null);
-  const lockInfoRef = useRef(null);
-  const lockedDocRef = useRef(null);
-  const lockStatusRef = useRef('off');
   const lastSavedRef = useRef('');
   const authPhotoRef = useRef('');
 
@@ -117,6 +124,7 @@ export default function App() {
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskProject, setNewTaskProject] = useState('عام');
   const [newTaskPriority, setNewTaskPriority] = useState('متوسطة');
+  const [newTaskDue, setNewTaskDue] = useState(() => getTodayDateKey());
   const [newWorshipName, setNewWorshipName] = useState('');
   const [customMinutes, setCustomMinutes] = useState(25);
   const [timerSeconds, setTimerSeconds] = useState(25 * 60);
@@ -196,6 +204,29 @@ export default function App() {
     return () => unsub();
   }, []);
 
+  // الهيكل بيظهر بس لو التحميل اتأخر (250ms) — عشان الكاش يلحق يرسم من غير رفة
+  useEffect(() => {
+    if (dataLoaded) {
+      setShowSkeleton(false);
+      return;
+    }
+    const t = setTimeout(() => setShowSkeleton(true), 250);
+    return () => clearTimeout(t);
+  }, [dataLoaded]);
+
+  // أول حاجة: نرسم آخر نسخة محفوظة على الجهاز فورًا (من غير انتظار الشبكة)
+  useEffect(() => {
+    if (!session?.uid) {
+      setCachePainted(false);
+      return;
+    }
+    const cached = readCachedSnapshot(session.uid);
+    if (cached) {
+      setData({ ...createEmptyUserData(), ...cached });
+      setCachePainted(true);
+    }
+  }, [session?.uid]);
+
   // Load user data from Firestore with 3 retry attempts & strict write lock
   const fetchUserDataWithRetry = useCallback(async (uid) => {
     setDataLoaded(false);
@@ -204,23 +235,18 @@ export default function App() {
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         const cloud = await loadCloudUserData(uid);
-        if (isEncryptedDocument(cloud)) {
-          // مستند مشفر: ممنوع عرض البيانات أو أي كتابة على Firestore قبل ما القفل يتفتح
-          lockKeyRef.current = null;
-          lockInfoRef.current = readLockInfo(cloud);
-          lockedDocRef.current = cloud;
-          lockStatusRef.current = 'locked';
-          setLockStatus('locked');
+        if (cloud && cloud.encrypted === true) {
+          // مستند مشفر من نسخة قديمة فيها قفل خصوصية: مبنفتحوش ومبنكتبش فوقه
+          setLoadError(
+            'بياناتك محفوظة بصيغة مشفرة من نسخة قديمة من التطبيق، والنسخة دي مش بتفتح التشفير. مفيش أي كتابة اتعملت على بياناتك.'
+          );
           setDataLoaded(false);
           return;
         }
-        if (lockStatusRef.current === 'locked') {
-          lockStatusRef.current = 'off';
-          setLockStatus('off');
-        }
+        let merged;
         if (cloud) {
           const base = createEmptyUserData();
-          setData({
+          merged = {
             ...base,
             ...cloud,
             habits: Array.isArray(cloud.habits) ? cloud.habits : base.habits,
@@ -242,12 +268,13 @@ export default function App() {
             brainProgress: cloud.brainProgress || base.brainProgress,
             // مستخدم قديم عنده مستند فعلاً = خلص الإعداد، مفيش داعي نشوف شاشة أول مرة
             setupDone: typeof cloud.setupDone === 'boolean' ? cloud.setupDone : true,
-          });
+          };
         } else {
-          const fresh = createEmptyUserData();
-          if (authPhotoRef.current) fresh.profile = { ...fresh.profile, avatar: authPhotoRef.current };
-          setData(fresh);
+          merged = createEmptyUserData();
+          if (authPhotoRef.current) merged.profile = { ...merged.profile, avatar: authPhotoRef.current };
         }
+        setData(merged);
+        writeCachedSnapshot(uid, merged);
         setDataLoaded(true);
         return;
       } catch (err) {
@@ -265,35 +292,21 @@ export default function App() {
     fetchUserDataWithRetry(session.uid);
   }, [session?.uid, fetchUserDataWithRetry]);
 
-  // Save user data to Firestore ONLY after initial load succeeded (no blind overwrites).
-  // لو قفل الخصوصية مفعّل، البيانات بتتشفر هنا قبل الكتابة والمستند بيتستبدل بالكامل.
+  // Save user data to Firestore ONLY after initial load succeeded (no blind overwrites)
   useEffect(() => {
     if (!session?.uid || !dataLoaded || loadError) return;
-    if (lockStatus === 'locked') return;
     const serialized = JSON.stringify(data);
     if (serialized === lastSavedRef.current) return;
-    const t = setTimeout(async () => {
-      try {
-        if (lockStatus === 'unlocked' && lockKeyRef.current && lockInfoRef.current) {
-          const sealed = await sealDataWithKey({
-            key: lockKeyRef.current,
-            salt: lockInfoRef.current.salt,
-            iterations: lockInfoRef.current.iterations,
-            data,
-            meta: { lockedAt: lockInfoRef.current.lockedAt },
-          });
-          lockedDocRef.current = sealed;
-          await saveCloudUserData(session.uid, sealed, { replace: true });
-        } else {
-          await saveCloudUserData(session.uid, data);
-        }
-        lastSavedRef.current = serialized;
-      } catch {
-        showToast('تعذر حفظ التعديل سحابياً، تحقق من الإنترنت');
-      }
+    const t = setTimeout(() => {
+      lastSavedRef.current = serialized;
+      saveCloudUserData(session.uid, data)
+        .then(() => writeCachedSnapshot(session.uid, data))
+        .catch(() => {
+          showToast('تعذر حفظ التعديل سحابياً، تحقق من الإنترنت');
+        });
     }, 600);
     return () => clearTimeout(t);
-  }, [data, session?.uid, dataLoaded, loadError, lockStatus]);
+  }, [data, session?.uid, dataLoaded, loadError]);
 
   useEffect(() => {
     const id = setInterval(() => setNowTime(new Date()), 1000);
@@ -370,106 +383,9 @@ export default function App() {
     return () => clearInterval(interval);
   }, [timerRunning, customMinutes]);
 
-  // فتح قفل الخصوصية: مفيش أي كتابة هنا — لو الكلمة غلط بنرجع رسالة ونعرض المحاولة تاني
-  const handleUnlockPrivacy = async (passphrase) => {
-    if (!session?.uid) return false;
-    setLockBusy(true);
-    setLockError('');
-    try {
-      const { data: plain, key, salt, iterations, lockedAt } = await unlockDocument({
-        passphrase,
-        doc: lockedDocRef.current,
-      });
-      const merged = { ...createEmptyUserData(), ...plain };
-      lockKeyRef.current = key;
-      lockInfoRef.current = { salt, iterations, lockedAt };
-      lockStatusRef.current = 'unlocked';
-      setLockStatus('unlocked');
-      setData(merged);
-      // النسخة دي هي نفسها المحفوظة، ففتح القفل نفسه مش بيكتب حاجة
-      lastSavedRef.current = JSON.stringify(merged);
-      setDataLoaded(true);
-      return true;
-    } catch (err) {
-      setLockError(
-        err instanceof PrivacyLockError ? err.message : 'تعذر فتح القفل. تأكد من الكلمة وجرّب تاني.'
-      );
-      return false;
-    } finally {
-      setLockBusy(false);
-    }
-  };
-
-  // تفعيل قفل الخصوصية: تشفير كامل للبيانات ثم استبدال المستند (عشان الحقول العادية تتمسح)
-  const handleEnablePrivacyLock = async (passphrase) => {
-    if (!session?.uid) throw new PrivacyLockError('not-authenticated', 'لازم تكون مسجل دخول.');
-    const previousStatus = lockStatusRef.current;
-    lockStatusRef.current = 'locked'; // امنع أي كتابة غير مشفرة أثناء التبديل
-    setLockBusy(true);
-    try {
-      const snapshot = data;
-      const { doc, key, salt, iterations, lockedAt } = await createLockedDocument({ passphrase, data: snapshot });
-      await saveCloudUserData(session.uid, doc, { replace: true });
-      lockKeyRef.current = key;
-      lockInfoRef.current = { salt, iterations, lockedAt };
-      lockedDocRef.current = doc;
-      lockStatusRef.current = 'unlocked';
-      setLockStatus('unlocked');
-      lastSavedRef.current = JSON.stringify(snapshot);
-      playSuccessSound();
-      showToast('تم تفعيل قفل الخصوصية — بياناتك بقت مشفرة');
-      return true;
-    } catch (err) {
-      lockStatusRef.current = previousStatus;
-      throw err instanceof PrivacyLockError
-        ? err
-        : new PrivacyLockError('save-failed', 'تعذر حفظ النسخة المشفرة في السحابة. القفل ما اتفعّلش وبياناتك زي ما هي.');
-    } finally {
-      setLockBusy(false);
-    }
-  };
-
-  // إلغاء القفل: لازم كلمة القفل الحالية (بنتحقق منها على آخر نسخة محفوظة فعلًا)، وبعدها البيانات تتحفظ عادية
-  const handleDisablePrivacyLock = async (passphrase) => {
-    if (!session?.uid) throw new PrivacyLockError('not-authenticated', 'لازم تكون مسجل دخول.');
-    const previousStatus = lockStatusRef.current;
-    setLockBusy(true);
-    try {
-      const latest = await loadCloudUserData(session.uid);
-      if (!isEncryptedDocument(latest)) {
-        throw new PrivacyLockError('not-encrypted', 'المستند المحفوظ مش مشفر، فمفيش قفل يتلغى.');
-      }
-      await unlockDocument({ passphrase, doc: latest });
-      lockStatusRef.current = 'locked'; // امنع الكتابة المشفرة أثناء التبديل
-      const snapshot = data;
-      await saveCloudUserData(session.uid, snapshot, { replace: true });
-      lockKeyRef.current = null;
-      lockInfoRef.current = null;
-      lockedDocRef.current = null;
-      lockStatusRef.current = 'off';
-      setLockStatus('off');
-      lastSavedRef.current = JSON.stringify(snapshot);
-      showToast('تم إلغاء قفل الخصوصية — البيانات بقت تتحفظ عادية');
-      return true;
-    } catch (err) {
-      lockStatusRef.current = previousStatus;
-      throw err instanceof PrivacyLockError
-        ? err
-        : new PrivacyLockError('save-failed', 'تعذر إلغاء القفل. بياناتك المشفرة زي ما هي، جرّب تاني.');
-    } finally {
-      setLockBusy(false);
-    }
-  };
-
   const handleLogout = async () => {
     await logoutFirebase().catch(() => {});
-    lockKeyRef.current = null;
-    lockInfoRef.current = null;
-    lockedDocRef.current = null;
-    lockStatusRef.current = 'off';
     lastSavedRef.current = '';
-    setLockStatus('off');
-    setLockError('');
     setSession(null);
     setDataLoaded(false);
     setLoadError(null);
@@ -894,12 +810,27 @@ export default function App() {
           project: newTaskProject.trim() || 'عام',
           priority: newTaskPriority,
           status: 'todo',
+          due: newTaskDue || getTodayDateKey(),
         },
         ...(prev.workTasks || []),
       ],
     }));
     setNewTaskTitle('');
     playSuccessSound();
+  };
+
+  const addTask = (title, due) => {
+    const clean = (title || '').trim();
+    if (!clean) return null;
+    const id = `w_${Date.now()}`;
+    setData((prev) => ({
+      ...prev,
+      workTasks: [
+        { id, title: clean, project: 'عام', priority: 'متوسطة', status: 'todo', completedAt: null, due: due || getTodayDateKey() },
+        ...(prev.workTasks || []),
+      ],
+    }));
+    return id;
   };
 
   const cycleTaskStatus = (id) => {
@@ -960,8 +891,16 @@ export default function App() {
     return items.length ? items : [{ name: 'لا توجد بيانات', value: 1, color: '#cbd5e1' }];
   }, [financeSummary]);
 
-  const addTransactionToMonth = (title, amount, type, source = 'يدوي') => {
-    const tx = { id: 'tx_' + Date.now(), title, amount: Number(amount), type, date: new Date().toLocaleDateString('ar-EG'), source };
+  const addTransactionToMonth = (title, amount, type, source = 'يدوي', method = 'cash') => {
+    const tx = {
+      id: 'tx_' + Date.now(),
+      title,
+      amount: Number(amount),
+      type,
+      method,
+      date: new Date().toLocaleDateString('ar-EG'),
+      source,
+    };
     setData((prev) => ({
       ...prev,
       transactionsByMonth: {
@@ -969,6 +908,28 @@ export default function App() {
         [selectedMonth]: [tx, ...(prev.transactionsByMonth?.[selectedMonth] || [])],
       },
     }));
+  };
+
+  const importTransactions = (rows, source = 'كشف حساب') => {
+    if (!Array.isArray(rows) || !rows.length) return 0;
+    const stamp = Date.now();
+    const txs = rows.map((row, idx) => ({
+      id: `tx_${stamp}_${idx}`,
+      title: (row.title || 'حركة من الكشف').slice(0, 80),
+      amount: Number(row.amount) || 0,
+      type: row.type === 'income' ? 'income' : 'expense',
+      method: row.method || 'cash',
+      date: row.date || new Date().toLocaleDateString('ar-EG'),
+      source,
+    }));
+    setData((prev) => ({
+      ...prev,
+      transactionsByMonth: {
+        ...(prev.transactionsByMonth || {}),
+        [selectedMonth]: [...txs, ...(prev.transactionsByMonth?.[selectedMonth] || [])],
+      },
+    }));
+    return txs.length;
   };
 
   const handleAddTransaction = (e) => {
@@ -1194,7 +1155,7 @@ export default function App() {
       const next = { ...prev };
       if (type === 'task') {
         next.workTasks = [
-          { id, title: clean, project: 'عام', priority: 'متوسطة', status: 'todo', completedAt: null },
+          { id, title: clean, project: 'عام', priority: 'متوسطة', status: 'todo', completedAt: null, due: getTodayDateKey() },
           ...(prev.workTasks || []),
         ];
       } else if (type === 'habit') {
@@ -1203,11 +1164,19 @@ export default function App() {
           { id, title: clean, category: 'تطوير', time: '', streak: 0, subHabits: [], week: {} },
         ];
       } else if (type === 'expense') {
+        // حماية: مفيش مصروف بمبلغ صفر. اللي مفيش فيه مبلغ بيتحفظ كملاحظة.
+        if (!(Number(amount) > 0)) {
+          next.notes = [
+            { id, text: clean, photo: '', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
+            ...(prev.notes || []),
+          ];
+          return next;
+        }
         const month = getCurrentMonthKey();
         const tx = {
           id,
           title: clean,
-          amount: Number(amount) || 0,
+          amount: Number(amount),
           type: 'expense',
           date: new Date().toLocaleDateString('ar-EG'),
           source: 'كتابة سريعة',
@@ -1254,14 +1223,28 @@ export default function App() {
     });
   };
 
-  const updateNote = (id, text) => {
+  const addNote = (text, photo = '') => {
     const clean = (text || '').trim();
-    if (!clean) return;
+    if (!clean && !photo) return null;
+    const now = new Date().toISOString();
+    const id = `n_${Date.now()}`;
     setData((prev) => ({
       ...prev,
-      notes: (prev.notes || []).map((n) =>
-        n.id === id ? { ...n, text: clean, updatedAt: new Date().toISOString() } : n
-      ),
+      notes: [{ id, text: clean, photo, createdAt: now, updatedAt: now }, ...(prev.notes || [])],
+    }));
+    return id;
+  };
+
+  const updateNote = (id, text, photo) => {
+    const clean = (text || '').trim();
+    setData((prev) => ({
+      ...prev,
+      notes: (prev.notes || []).map((n) => {
+        if (n.id !== id) return n;
+        const nextPhoto = photo === undefined ? n.photo || '' : photo;
+        if (!clean && !nextPhoto) return n;
+        return { ...n, text: clean, photo: nextPhoto, updatedAt: new Date().toISOString() };
+      }),
     }));
   };
 
@@ -1307,12 +1290,12 @@ export default function App() {
     { id: 'notes', label: 'ملاحظاتي', Icon: StickyNote },
   ];
   const moreNav = [
-    { id: 'work', label: 'العمل والتركيز' },
-    { id: 'prayers', label: 'الصلوات والعبادات' },
-    { id: 'goals', label: 'الأهداف والتقسيم' },
-    { id: 'badHabits', label: 'عادات أبطلها' },
-    { id: 'calendar', label: 'جدول الشهر' },
-    { id: 'brain', label: 'تنشيط الذاكرة' },
+    { id: 'work', label: 'العمل والتركيز', desc: 'مهام المشاريع ومؤقت 25 دقيقة', Icon: ListChecks, tone: 'bg-sky-50 text-sky-700' },
+    { id: 'prayers', label: 'الصلوات والعبادات', desc: 'مواقيت الصلاة والورد اليومي', Icon: Moon, tone: 'bg-emerald-50 text-emerald-700' },
+    { id: 'goals', label: 'الأهداف والتقسيم', desc: 'أهداف يومية وأسبوعية وشهرية', Icon: Target, tone: 'bg-indigo-50 text-indigo-700' },
+    { id: 'badHabits', label: 'عادات أبطلها', desc: 'أيام النظافة وخطوات التخلص', Icon: ShieldOff, tone: 'bg-rose-50 text-rose-700' },
+    { id: 'calendar', label: 'جدول الشهر', desc: 'يوم بيوم وملخص الشهر', Icon: CalendarDays, tone: 'bg-amber-50 text-amber-700' },
+    { id: 'brain', label: 'تنشيط الذاكرة', desc: 'حساب وذاكرة وألغاز بنقاط', Icon: Brain, tone: 'bg-violet-50 text-violet-700' },
   ];
   const navItems = [...primaryNav.map(({ id, label }) => ({ id, label })), ...moreNav];
 
@@ -1326,18 +1309,6 @@ export default function App() {
 
   if (!isFirebaseConfigured || !session) {
     return <AuthScreen onAuthenticated={setSession} showToast={showToast} />;
-  }
-
-  if (lockStatus === 'locked') {
-    return (
-      <PrivacyLockScreen
-        email={session.email}
-        busy={lockBusy}
-        error={lockError}
-        onUnlock={handleUnlockPrivacy}
-        onLogout={handleLogout}
-      />
-    );
   }
 
   if (loadError) {
@@ -1360,16 +1331,10 @@ export default function App() {
     );
   }
 
-  if (!dataLoaded) {
-    return (
-      <div dir="rtl" className="min-h-screen bg-slate-50 flex items-center justify-center text-sm font-bold text-emerald-700">
-        جاري تحميل بياناتك...
-      </div>
-    );
-  }
-
   const ctx = {
     session, data, setData, setActiveTab, showToast, playSuccessSound, openProfileModal: () => setProfileModalOpen(true),
+    statsPeriod, setStatsPeriod,
+    dataLoading: !dataLoaded && showSkeleton, hasCachedData: cachePainted,
     selectedDay, setSelectedDay, todayHabitsDone, habitsPercent, prayersDoneCount, prayersPercent,
     dailyTip, weeklyChartData, todayDayId,
     newHabitTitle, setNewHabitTitle, newHabitTime, setNewHabitTime, newHabitCat, setNewHabitCat,
@@ -1396,10 +1361,12 @@ export default function App() {
     newWorshipName, setNewWorshipName, addCustomWorship,
     customMinutes, setTimerPreset, formatTimer, timerSeconds, timerRunning, setTimerRunning,
     newTaskTitle, setNewTaskTitle, newTaskProject, setNewTaskProject, newTaskPriority, setNewTaskPriority,
-    addWorkTask, cycleTaskStatus, deleteWorkTask,
-    addQuickItem, removeQuickItem, updateNote, deleteNote,
+    newTaskDue, setNewTaskDue,
+    addWorkTask, addTask, cycleTaskStatus, deleteWorkTask,
+    addQuickItem, removeQuickItem, addNote, updateNote, deleteNote,
     financeSummary, smsText, setSmsText, handleParseBankSms,
     newTxTitle, setNewTxTitle, newTxAmount, setNewTxAmount, newTxType, setNewTxType,
+    addTransactionToMonth, importTransactions,
     handleAddTransaction, monthTransactions, deleteTransaction, financePieData,
     exportBackup, handleImport,
   };
@@ -1421,14 +1388,6 @@ export default function App() {
         setData={setData}
         playSuccessSound={playSuccessSound}
         showToast={showToast}
-        privacyLock={{
-          status: lockStatus,
-          busy: lockBusy,
-          cryptoAvailable: isWebCryptoAvailable(),
-          onEnable: handleEnablePrivacyLock,
-          onDisable: handleDisablePrivacyLock,
-          onExportBackup: () => exportBackup('masar-backup-before-lock.json'),
-        }}
       />
 
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md">
@@ -1505,20 +1464,33 @@ export default function App() {
         </nav>
 
         {moreOpen && (
-          <div className="mx-auto max-w-7xl px-4 pb-3 sm:px-6">
-            <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 p-2 sm:grid-cols-3">
-              {moreNav.map((item) => (
-                <button
-                  key={item.id}
-                  onClick={() => { setActiveTab(item.id); setMoreOpen(false); }}
-                  className={`flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium ${
-                    activeTab === item.id ? 'bg-emerald-600 text-white' : 'bg-white text-slate-700'
-                  }`}
-                >
-                  {item.label}
-                  <ChevronLeft className="h-3.5 w-3.5 opacity-60" />
+          <div className="mx-auto max-w-7xl px-4 pb-4 sm:px-6">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-2.5">
+              <div className="mb-2 flex items-center justify-between px-1">
+                <span className="text-xs font-bold text-slate-700">كل الأقسام</span>
+                <button onClick={() => setMoreOpen(false)} aria-label="اقفل" className="rounded-lg p-1 text-slate-400 hover:bg-slate-200">
+                  <X className="h-3.5 w-3.5" />
                 </button>
-              ))}
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {moreNav.map(({ id, label, desc, Icon, tone }) => (
+                  <button
+                    key={id}
+                    onClick={() => { setActiveTab(id); setMoreOpen(false); }}
+                    className={`flex items-start gap-2.5 rounded-xl border p-3 text-right transition active:scale-[0.99] ${
+                      activeTab === id ? 'border-emerald-500 bg-white shadow-sm' : 'border-slate-200 bg-white hover:border-emerald-300'
+                    }`}
+                  >
+                    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tone}`}>
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-xs font-bold text-slate-900">{label}</span>
+                      <span className="mt-0.5 block text-[10px] leading-snug text-slate-500">{desc}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         )}
@@ -1562,7 +1534,7 @@ export default function App() {
         </div>
       </nav>
 
-      {data.setupDone === false && (
+      {dataLoaded && data.setupDone === false && (
         <FirstRunSetup
           session={session}
           showToast={showToast}

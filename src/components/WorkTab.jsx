@@ -1,6 +1,7 @@
 import React from 'react';
 import { Trash2, Play, Pause, RotateCcw } from 'lucide-react';
 import { MOOD_OPTIONS } from '../constants/data';
+import TaskList from './TaskList';
 
 export default function WorkTab({ ctx }) {
   const {
@@ -31,7 +32,7 @@ export default function WorkTab({ ctx }) {
     newWorshipName, setNewWorshipName, addCustomWorship,
     customMinutes, setTimerPreset, formatTimer, timerSeconds, timerRunning, setTimerRunning,
     newTaskTitle, setNewTaskTitle, newTaskProject, setNewTaskProject, newTaskPriority, setNewTaskPriority,
-    addWorkTask, cycleTaskStatus, deleteWorkTask,
+    addWorkTask, addTask, cycleTaskStatus, deleteWorkTask,
     financeSummary, smsText, setSmsText, handleParseBankSms,
     newTxTitle, setNewTxTitle, newTxAmount, setNewTxAmount, newTxType, setNewTxType,
     handleAddTransaction, monthTransactions, deleteTransaction, financePieData,
@@ -41,38 +42,13 @@ export default function WorkTab({ ctx }) {
   return (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <div className="space-y-6 lg:col-span-2">
-              <form onSubmit={addWorkTask} className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm md:grid-cols-4">
-                <input type="text" value={newTaskTitle} onChange={(e) => setNewTaskTitle(e.target.value)} placeholder="اكتب مهمة شغل جديدة..." className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm md:col-span-2" />
-                <input type="text" value={newTaskProject} onChange={(e) => setNewTaskProject(e.target.value)} placeholder="المشروع" className="rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
-                <div className="flex gap-2">
-                  <select value={newTaskPriority} onChange={(e) => setNewTaskPriority(e.target.value)} className="flex-1 rounded-xl border border-slate-300 px-2 py-2.5 text-sm">
-                    <option value="عالية">عالية</option>
-                    <option value="متوسطة">متوسطة</option>
-                    <option value="منخفضة">منخفضة</option>
-                  </select>
-                  <button type="submit" className="whitespace-nowrap rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-bold text-white">إضافة</button>
-                </div>
-              </form>
+              <TaskList
+                tasks={data.workTasks || []}
+                onToggle={cycleTaskStatus}
+                onDelete={deleteWorkTask}
+                onAdd={addTask}
+              />
 
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
-                <h3 className="text-lg font-bold">لوحة الشغل والمشاريع</h3>
-                {data.workTasks.map((task) => {
-                  const badge = task.status === 'done' ? 'bg-emerald-100 text-emerald-700' : task.status === 'in_progress' ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-700';
-                  const label = task.status === 'done' ? 'تمت' : task.status === 'in_progress' ? 'شغال عليها' : 'قائمة الانتظار';
-                  return (
-                    <div key={task.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
-                      <div>
-                        <div className={`font-medium ${task.status === 'done' ? 'line-through text-slate-400' : ''}`}>{task.title}</div>
-                        <div className="text-xs text-slate-500">{task.project} • أولوية {task.priority}</div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button onClick={() => cycleTaskStatus(task.id)} className={`rounded-lg px-3 py-1.5 text-xs font-medium ${badge}`}>{label}</button>
-                        <button onClick={() => deleteWorkTask(task.id)} className="text-slate-400 hover:text-rose-500"><Trash2 className="h-4 w-4" /></button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
             </div>
 
             <div className="space-y-6">

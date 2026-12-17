@@ -109,11 +109,9 @@ export async function loadCloudUserData(uid) {
   return snap.exists() ? snap.data() : null;
 }
 
-export async function saveCloudUserData(uid, data, options = {}) {
+export async function saveCloudUserData(uid, data) {
   const payload = { ...data, updatedAt: new Date().toISOString() };
-  // replace:true بيستبدل المستند بالكامل (merge:false). لازم في حالتين بس:
-  // تفعيل أو إلغاء قفل الخصوصية، عشان الحقول القديمة تتمسح فعلًا.
-  await setDoc(doc(db, 'users', uid), payload, { merge: options.replace !== true });
+  await setDoc(doc(db, 'users', uid), payload, { merge: true });
 }
 
 export async function fetchTodayGoogleCalendarEvents(accessToken) {

@@ -1,0 +1,230 @@
+/**
+ * تحليل الرسائل المالية وكشوف الحساب — كله في المتصفح، مفيش أي إرسال لأي سيرفر.
+ *
+ * مدعوم:
+ *  1) لصق نص رسالة تحويل/دفع (بنك، إنستاباي، محفظة موبايل) → المبلغ + النوع + طريقة الدفع.
+ *  2) ملف كشف حساب CSV/TSV (أو نص مفصول بفواصل) → قائمة حركات.
+ *
+ * مش مدعوم عن قصد: قراءة رسائل الموبايل تلقائيًا (مستحيل من متصفح)، و PDF/صور كشوف
+ * (محتاجة مكتبة قراءة PDF أو OCR — بتتضاف بس لو احتجناها).
+ */
+
+const AR_DIGITS = { '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9' };
+
+export function normalizeDigits(input) {
+  return String(input || '')
+    .replace(/[٠-٩]/g, (d) => AR_DIGITS[d])
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٬,\s](?=\d{3}\b)/g, '');
+}
+
+export const PAYMENT_METHODS = [
+  { id: 'cash', label: 'كاش' },
+  { id: 'transfer', label: 'تحويل' },
+  { id: 'card', label: 'كارت' },
+];
+
+const METHOD_RULES = [
+  {
+    id: 'transfer',
+    re: /إنستاباي|انستاباي|انستا\s*باي|instapay|تحويل|حوالة|فودافون\s*كاش|فودافون\s* Cash|محفظة|wallet|فوري|fawry|ويسترن|western|أوبن\s*سي|opensooq|بينانس|binance|محفظتك/i,
+  },
+  {
+    id: 'card',
+    re: /فيزا|كارت|بطاقة|ماستر|مستر\s*كارد|ميزة|meza|visa|master\s*card|card|apple\s*pay|google\s*pay|دفع\s*إلكتروني|أونلاين|online/i,
+  },
+  { id: 'cash', re: /كاش|نقد|نقدي|cash|من\s*إيدك|في\s*إيدي/i },
+];
+
+const INCOME_RULES = /استلمت|استلم|وارد|وارد\s*لك|إيداع|ايداع|تم\s*إضافة|تم\s*اضافة|أضيف|اضيف|راتب|دخل|مكسب|ربحت|قبضت|credit|received|deposit|refund|استرداد|مرتجع/i;
+const EXPENSE_RULES = /دفعت|خصم|مدين|سداد|سددت|شراء|اشتريت|حولت|تحويل\s*إلى|transfer\s*to|paid|debit|سحب|سحبت|فاتورة|اشتراك|قسط/i;
+
+function pickMethod(text) {
+  for (const rule of METHOD_RULES) {
+    if (rule.re.test(text)) return rule.id;
+  }
+  return 'cash';
+}
+
+function pickAmount(text) {
+  const normalized = normalizeDigits(text);
+  const withCurrency = normalized.match(/(\d+(?:\.\d{1,2})?)\s*(?:ج\.?م|جنيه|EGP|ريال|SAR|دولار|USD|AED|درهم)/i);
+  const candidate = withCurrency ? withCurrency[1] : (normalized.match(/\d+(?:\.\d{1,2})?/) || [])[0];
+  if (!candidate) return null;
+  const value = parseFloat(candidate);
+  return Number.isFinite(value) ? value : null;
+}
+
+function pickTitle(text, fallback) {
+  const cleaned = String(text || '').replace(/\s+/g, ' ').trim();
+  const merchant = cleaned.match(/(?:لدى|عند|من|إلى|الى)\s+([^,،.\n]{3,40})/);
+  if (merchant) return merchant[1].trim();
+  return cleaned.length > 60 ? `${cleaned.slice(0, 60)}…` : cleaned || fallback;
+}
+
+/**
+ * تحليل رسالة مالية واحدة.
+ * بيرجّع { ok, amount, type, method, title, reason }
+ */
+export function parseTransferMessage(text) {
+  const raw = String(text || '').trim();
+  if (!raw) return { ok: false, reason: 'اكتب نص الرسالة الأول' };
+  const amount = pickAmount(raw);
+  if (!amount || amount <= 0) return { ok: false, reason: 'مفيش مبلغ واضح في النص' };
+
+  let type = 'expense';
+  const income = INCOME_RULES.test(raw);
+  const expense = EXPENSE_RULES.test(raw);
+  if (income && !expense) type = 'income';
+  else if (expense) type = 'expense';
+  else if (income) type = 'income';
+
+  const method = pickMethod(raw);
+  return {
+    ok: true,
+    amount,
+    type,
+    method,
+    title: pickTitle(raw, type === 'income' ? 'وارد' : 'مصروف'),
+  };
+}
+
+// ── كشوف الحساب ─────────────────────────────────────────────
+
+function detectDelimiter(line) {
+  const candidates = [',', ';', '\t', '|'];
+  let best = ',';
+  let bestCount = 0;
+  for (const c of candidates) {
+    const count = line.split(c).length - 1;
+    if (count > bestCount) {
+      best = c;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
+function splitLine(line, delimiter) {
+  const cells = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else inQuotes = !inQuotes;
+    } else if (ch === delimiter && !inQuotes) {
+      cells.push(current.trim());
+      current = '';
+    } else current += ch;
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+const HEADER_ALIASES = {
+  date: /^(date|التاريخ|تاريخ)$/i,
+  description: /^(description|details|narrative|البيان|الوصف|التفاصيل|بيان|ملاحظات)$/i,
+  amount: /^(amount|المبلغ|القيمة|قيمة)$/i,
+  debit: /^(debit|مدين|خصم|المدفوع)$/i,
+  credit: /^(credit|دائن|إيداع|الوارد)$/i,
+  type: /^(type|النوع|نوع\s*الحركة)$/i,
+};
+
+function mapHeader(cells) {
+  const map = {};
+  cells.forEach((cell, idx) => {
+    const clean = cell.replace(/["']/g, '').trim();
+    for (const [key, re] of Object.entries(HEADER_ALIASES)) {
+      if (re.test(clean) && map[key] === undefined) map[key] = idx;
+    }
+  });
+  return map;
+}
+
+/**
+ * تحليل كشف حساب نصي (CSV / TSV / نص مفصول بفواصل).
+ * بيرجّع { ok, rows, skipped, reason, hasHeader }
+ * كل صف: { title, amount, type, method, date }
+ */
+export function parseStatementCsv(text) {
+  const raw = String(text || '').replace(/\r\n?/g, '\n').trim();
+  if (!raw) return { ok: false, rows: [], skipped: 0, reason: 'الملف فاضي' };
+
+  const lines = raw.split('\n').filter((l) => l.trim());
+  if (!lines.length) return { ok: false, rows: [], skipped: 0, reason: 'الملف فاضي' };
+
+  const delimiter = detectDelimiter(lines[0]);
+  const firstCells = splitLine(lines[0], delimiter);
+  const header = mapHeader(firstCells);
+  const hasHeader = Object.keys(header).length >= 2;
+  const bodyLines = hasHeader ? lines.slice(1) : lines;
+
+  const rows = [];
+  let skipped = 0;
+
+  bodyLines.forEach((line) => {
+    const cells = splitLine(line, delimiter);
+    if (!cells.length || cells.every((c) => !c)) return;
+
+    let amount = null;
+    let type = 'expense';
+    let title = '';
+    let date = '';
+
+    if (hasHeader) {
+      const get = (key) => (header[key] !== undefined ? cells[header[key]] || '' : '');
+      title = get('description') || get('type') || 'حركة من الكشف';
+      date = get('date');
+      const debit = pickAmount(get('debit'));
+      const credit = pickAmount(get('credit'));
+      if (debit) {
+        amount = debit;
+        type = 'expense';
+      } else if (credit) {
+        amount = credit;
+        type = 'income';
+      } else {
+        const plain = pickAmount(get('amount'));
+        if (plain) {
+          amount = plain;
+          const signCell = get('amount');
+          type = /^-|\(\s*\d/.test(signCell) ? 'expense' : /دائن|credit|إيداع/i.test(get('type')) ? 'income' : 'expense';
+        }
+      }
+    } else {
+      // من غير هيدر: أول خلية تاريخ، أول خلية فيها مبلغ هي المبلغ، وأطول خلية نص هي الوصف
+      const numbers = cells.map((c) => pickAmount(c)).filter((v) => v !== null);
+      const dateCell = cells.find((c) => /\d{1,4}[\/.-]\d{1,2}[\/.-]\d{1,4}/.test(c));
+      const textCells = cells.filter((c) => c && !pickAmount(c));
+      date = dateCell || '';
+      title = textCells.sort((a, b) => b.length - a.length)[0] || 'حركة من الكشف';
+      amount = numbers.length ? numbers[0] : null;
+      const joined = cells.join(' ');
+      if (INCOME_RULES.test(joined) && !EXPENSE_RULES.test(joined)) type = 'income';
+    }
+
+    if (!amount || amount <= 0) {
+      skipped += 1;
+      return;
+    }
+
+    rows.push({
+      title: (title || 'حركة من الكشف').slice(0, 80),
+      amount,
+      type,
+      method: pickMethod(`${title} ${type === 'income' ? 'وارد' : ''}`),
+      date: date || '',
+    });
+  });
+
+  if (!rows.length) {
+    return { ok: false, rows: [], skipped, hasHeader, reason: 'مفيش صفوف فيها مبلغ واضح. اتأكد إن فيه عمود للمبلغ.' };
+  }
+  return { ok: true, rows, skipped, hasHeader, delimiter };
+}
+
+export const SUPPORTED_STATEMENT_FORMATS = 'CSV أو TSV أو نص مفصول بفواصل (بما فيه تصدير Excel بصيغة CSV). مش مدعوم: PDF أو صورة كشف، لأن قراءتهم محتاجة مكتبة PDF/OCR.';
