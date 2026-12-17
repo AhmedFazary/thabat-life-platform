@@ -261,28 +261,104 @@ export const BASIC_HABITS = [
   },
 ];
 
-// Gentle encouraging Web Audio chime when checking off items
-export function playSuccessSound() {
+// ── صوت الإنجاز: تِك قصير ونضيف + هزة خفيفة على الموبايل ──
+const SOUND_MUTED_KEY = 'masar_sound_muted';
+let sharedAudioCtx = null;
+
+export function getSoundMuted() {
+  try {
+    return localStorage.getItem(SOUND_MUTED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setSoundMuted(muted) {
+  try {
+    localStorage.setItem(SOUND_MUTED_KEY, muted ? '1' : '0');
+  } catch {
+    // التخزين المحلي ممكن يكون مقفول
+  }
+}
+
+function getAudioContext() {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const now = ctx.currentTime;
-    const notes = [523.25, 659.25, 783.99]; // C5 - E5 - G5 pleasant triad
-    notes.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now + idx * 0.06);
-      gain.gain.setValueAtTime(0.08, now + idx * 0.06);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.18);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now + idx * 0.06);
-      osc.stop(now + idx * 0.06 + 0.19);
-    });
+    if (!AudioCtx) return null;
+    if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+    return sharedAudioCtx;
   } catch {
-    // ignore if audio blocked
+    return null;
+  }
+}
+
+// لازم تتنادى جوه أول لمسة/ضغطة من المستخدم (شرط iOS Safari)
+export function unlockAudio() {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    // نغمة صامتة قصيرة عشان نفتح الصوت على iOS
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    g.gain.value = 0.0001;
+    o.connect(g);
+    g.connect(ctx.destination);
+    o.start();
+    o.stop(ctx.currentTime + 0.01);
+  } catch {
+    // تجاهل
+  }
+}
+
+function vibrate(ms) {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(ms);
+    }
+  } catch {
+    // بعض المتصفحات بترفض الاهتزاز
+  }
+}
+
+// تِك قصير نضيف: نغمة عالية سريعة + تأكيد أخف بعدها
+export function playSuccessSound() {
+  vibrate(12);
+  if (getSoundMuted()) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    const t = ctx.currentTime + 0.001;
+    const master = ctx.createGain();
+    master.gain.value = 0.9;
+    master.connect(ctx.destination);
+
+    const tick = ctx.createOscillator();
+    const tickGain = ctx.createGain();
+    tick.type = 'triangle';
+    tick.frequency.setValueAtTime(1046.5, t); // C6
+    tickGain.gain.setValueAtTime(0.0001, t);
+    tickGain.gain.exponentialRampToValueAtTime(0.16, t + 0.006);
+    tickGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
+    tick.connect(tickGain);
+    tickGain.connect(master);
+    tick.start(t);
+    tick.stop(t + 0.09);
+
+    const confirm = ctx.createOscillator();
+    const confirmGain = ctx.createGain();
+    confirm.type = 'sine';
+    confirm.frequency.setValueAtTime(1568, t + 0.055); // G6
+    confirmGain.gain.setValueAtTime(0.0001, t + 0.055);
+    confirmGain.gain.exponentialRampToValueAtTime(0.09, t + 0.062);
+    confirmGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
+    confirm.connect(confirmGain);
+    confirmGain.connect(master);
+    confirm.start(t + 0.055);
+    confirm.stop(t + 0.18);
+  } catch {
+    // تجاهل لو المتصفح منع الصوت
   }
 }
 
@@ -362,11 +438,18 @@ export function generateSmartGoalSteps(title, area) {
 export function createEmptyUserData() {
   return {
     profile: { bio: '', avatar: '' },
-    habits: BASIC_HABITS,
+    // نسخة جديدة كل مرة: العادات الافتراضية بتتحفظ مع بيانات المستخدم، فلو مسحها أو عدّلها مش ترجع تاني
+    habits: BASIC_HABITS.map((h) => ({
+      ...h,
+      subHabits: (h.subHabits || []).map((sub) => ({ ...sub })),
+      week: { ...h.week },
+    })),
     badHabits: [],
     prayers: { fajr: false, dhuhr: false, asr: false, maghrib: false, isha: false },
     extraWorship: DEFAULT_EXTRA_WORSHIP.map((w) => ({ ...w, done: false })),
     workTasks: [],
+    notes: [],
+    setupDone: false,
     goals: { daily: [], weekly: [], monthly: [], yearly: [] },
     monthlyPlans: {},
     calendarLogs: {},
@@ -382,24 +465,6 @@ export function createEmptyUserData() {
   };
 }
 
-async function hashPassword(password, salt) {
-  const text = `${salt}:${password}`;
-  try {
-    if (window.crypto && window.crypto.subtle) {
-      const enc = new TextEncoder().encode(text);
-      const buf = await window.crypto.subtle.digest('SHA-256', enc);
-      return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
-    }
-  } catch {
-    // fallback
-  }
-  let hash = 0;
-  for (let i = 0; i < text.length; i++) {
-    hash = (hash << 5) - hash + text.charCodeAt(i);
-    hash |= 0;
-  }
-  return 'fb_' + Math.abs(hash).toString(16);
-}
 
 function format12Hour(time24) {
   if (!time24) return '--:--';

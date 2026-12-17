@@ -2,16 +2,16 @@ import { initializeApp } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
-  EmailAuthProvider,
-  reauthenticateWithCredential,
   signInWithPopup,
   signOut,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
-  sendPasswordResetEmail,
   updateProfile,
   verifyBeforeUpdateEmail,
   onAuthStateChanged,
+  sendPasswordResetEmail,
+  reauthenticateWithCredential,
+  EmailAuthProvider,
 } from 'firebase/auth';
 import { getFirestore, doc, getDoc, setDoc } from 'firebase/firestore';
 
@@ -57,24 +57,6 @@ export async function loginWithEmail(email, password) {
   return cred.user;
 }
 
-export async function resetPasswordByEmail(email) {
-  await sendPasswordResetEmail(auth, email.trim().toLowerCase());
-}
-
-export async function requestSecurePasswordChange(currentPassword) {
-  const user = auth.currentUser;
-  if (!user || !user.email) throw new Error('Not authenticated');
-  if (!currentPassword) {
-    const e = new Error('missing-old-password');
-    e.code = 'custom/missing-old-password';
-    throw e;
-  }
-  const credential = EmailAuthProvider.credential(user.email, currentPassword);
-  await reauthenticateWithCredential(user, credential);
-  // Sends a one-time reset/confirmation link to the verified email address
-  await sendPasswordResetEmail(auth, user.email);
-}
-
 export async function updateUserAccount({ name, email }) {
   if (!auth.currentUser) throw new Error('Not authenticated');
   if (name && name !== auth.currentUser.displayName) {
@@ -83,6 +65,35 @@ export async function updateUserAccount({ name, email }) {
   if (email && email !== auth.currentUser.email) {
     await verifyBeforeUpdateEmail(auth.currentUser, email);
   }
+}
+
+// نسيت كلمة السر: فايربيز بيبعت لينك مرة واحدة لتحديد كلمة سر جديدة.
+// كلمة السر نفسها مش بتتبعت في أي رسالة، ومش بتتخزن عندنا في أي مكان.
+export async function sendPasswordReset(email) {
+  await sendPasswordResetEmail(auth, email, { url: `${window.location.origin}/` });
+}
+
+// تغيير كلمة السر من البروفايل:
+// 1) نتأكد من كلمة السر الحالية بإعادة المصادقة (reauthenticateWithCredential).
+// 2) نطلب من فايربيز تبعت لينك تأكيد على إيميل الحساب نفسه.
+// 3) كلمة السر ما بتتغيرش غير لما صاحب الإيميل يفتح اللينك ويحدد كلمة السر الجديدة.
+export async function requestPasswordChangeWithEmailConfirmation(currentPassword) {
+  const user = auth.currentUser;
+  if (!user || !user.email) throw new Error('not-authenticated');
+  const hasPasswordProvider = (user.providerData || []).some((p) => p.providerId === 'password');
+  if (!hasPasswordProvider) {
+    const err = new Error('google-account');
+    err.code = 'app/google-account';
+    throw err;
+  }
+  const credential = EmailAuthProvider.credential(user.email, currentPassword);
+  await reauthenticateWithCredential(user, credential);
+  await sendPasswordResetEmail(auth, user.email, { url: `${window.location.origin}/` });
+  return user.email;
+}
+
+export function currentUserPhoto() {
+  return auth.currentUser?.photoURL || '';
 }
 
 export async function logoutFirebase() {
@@ -98,8 +109,11 @@ export async function loadCloudUserData(uid) {
   return snap.exists() ? snap.data() : null;
 }
 
-export async function saveCloudUserData(uid, data) {
-  await setDoc(doc(db, 'users', uid), { ...data, updatedAt: new Date().toISOString() }, { merge: true });
+export async function saveCloudUserData(uid, data, options = {}) {
+  const payload = { ...data, updatedAt: new Date().toISOString() };
+  // replace:true بيستبدل المستند بالكامل (merge:false). لازم في حالتين بس:
+  // تفعيل أو إلغاء قفل الخصوصية، عشان الحقول القديمة تتمسح فعلًا.
+  await setDoc(doc(db, 'users', uid), payload, { merge: options.replace !== true });
 }
 
 export async function fetchTodayGoogleCalendarEvents(accessToken) {

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Camera, Eye, EyeOff } from 'lucide-react';
-import { updateUserAccount, requestSecurePasswordChange } from '../firebase';
+import { Camera, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import { updateUserAccount, requestPasswordChangeWithEmailConfirmation } from '../firebase';
+import PrivacyLockSection from './PrivacyLockSection';
 
 function resizeImageToDataUrl(file, maxSize = 256, quality = 0.8) {
   return new Promise((resolve, reject) => {
@@ -41,16 +42,17 @@ export default function ProfileModal({
   setData,
   playSuccessSound,
   showToast,
+  privacyLock,
 }) {
   const [editName, setEditName] = useState(session?.name || '');
   const [editBio, setEditBio] = useState(data.profile?.bio || '');
   const [editEmail, setEditEmail] = useState(session?.email || '');
-  const [oldPassword, setOldPassword] = useState('');
-  const [showOldPassword, setShowOldPassword] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwNotice, setPwNotice] = useState('');
   const [error, setError] = useState('');
-  const [pwSuccess, setPwSuccess] = useState('');
   const [saving, setSaving] = useState(false);
-  const [sendingPwReset, setSendingPwReset] = useState(false);
 
   if (!open) return null;
 
@@ -88,7 +90,7 @@ export default function ProfileModal({
       );
     } catch (err) {
       if (err?.code === 'auth/requires-recent-login') {
-        setError('لتغيير البريد الإلكتروني، سجل خروجك ثم ادخل مرة أخرى ثم أعد المحاولة.');
+        setError('لتغيير البريد أو كلمة السر، سجل خروجك ثم ادخل مرة أخرى ثم أعد المحاولة.');
       } else {
         setError('تعذر تحديث بيانات الحساب. تأكد من صحة البيانات.');
       }
@@ -97,46 +99,18 @@ export default function ProfileModal({
     }
   };
 
-  const handleSecurePasswordReset = async () => {
-    setError('');
-    setPwSuccess('');
-    if (!oldPassword.trim()) {
-      setError('اكتب كلمة السر القديمة أولاً للتحقق من هويتك.');
-      return;
-    }
-    setSendingPwReset(true);
-    try {
-      await requestSecurePasswordChange(oldPassword);
-      setOldPassword('');
-      setPwSuccess('تم التحقق من كلمة السر القديمة وإرسال رابط تأكيد تغيير كلمة السر إلى بريدك الإلكتروني. لن تتغير إلا بعد تأكيدك من الرسالة.');
-      playSuccessSound();
-    } catch (err) {
-      const code = err?.code || '';
-      if (code.includes('wrong-password') || code.includes('invalid-credential')) {
-        setError('كلمة السر القديمة غير صحيحة.');
-      } else if (code.includes('too-many-requests')) {
-        setError('محاولات كثيرة خاطئة، انتظر قليلاً ثم أعد المحاولة.');
-      } else {
-        setError('تعذر التحقق أو إرسال رسالة التأكيد. لو حسابك عبر Google استخدم تسجيل الدخول بجوجل.');
-      }
-    } finally {
-      setSendingPwReset(false);
-    }
-  };
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl max-h-[90vh] overflow-y-auto space-y-5">
+      <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
         <h3 className="text-lg font-bold text-slate-900">تعديل الحساب والملف الشخصي</h3>
-
-        <form onSubmit={saveProfile} className="space-y-3.5">
+        <form onSubmit={saveProfile} className="mt-4 space-y-3.5">
           <div className="flex items-center gap-4">
             <label className="relative cursor-pointer">
-              {data.profile?.avatar ? (
-                <img src={data.profile.avatar} alt="" className="h-16 w-16 rounded-full object-cover border-2 border-emerald-500" />
+              {data.profile?.avatar || session?.photo ? (
+                <img src={data.profile?.avatar || session?.photo} alt="" className="h-16 w-16 rounded-full object-cover border-2 border-emerald-500" />
               ) : (
                 <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-600 text-2xl font-bold text-white">
-                  {(session?.name || 'م')[0]}
+                  {(session?.name || 'أ')[0]}
                 </div>
               )}
               <span className="absolute -bottom-1 -left-1 rounded-full bg-slate-900 p-1.5 text-white">
@@ -144,9 +118,7 @@ export default function ProfileModal({
               </span>
               <input type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
             </label>
-            <div className="text-xs text-slate-500">
-              صورة Google تُجلب تلقائياً، وتقدر تضغط هنا لرفع صورتك الخاصة (تُصغّر إلى 256×256).
-            </div>
+            <div className="text-xs text-slate-500">اضغط على الصورة لتغييرها (تُصغّر تلقائياً إلى 256×256)</div>
           </div>
 
           <div>
@@ -180,7 +152,9 @@ export default function ProfileModal({
             />
           </div>
 
-          <div className="flex gap-2 pt-1">
+          {error && <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-600">{error}</p>}
+
+          <div className="flex gap-2 pt-2">
             <button
               type="submit"
               disabled={saving}
@@ -198,43 +172,78 @@ export default function ProfileModal({
           </div>
         </form>
 
-        {/* Secure Password Change Section */}
-        {session?.provider !== 'google' && (
-          <div className="border-t border-slate-200 pt-4 space-y-3">
-            <h4 className="text-sm font-bold text-slate-800">تغيير كلمة السر (بتأكيد الإيميل)</h4>
-            <p className="text-[11px] text-slate-500">
-              لا يتم حفظ كلمة السر لدينا. أدخل كلمة السر القديمة ثم سنرسل رسالة تأكيد لبريدك الإلكتروني لتعيين كلمة سر جديدة.
-            </p>
-            <div className="relative">
+        <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-emerald-600" />
+            <h4 className="text-sm font-bold text-slate-900">تغيير كلمة السر</h4>
+          </div>
+          <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+            اكتب كلمة السر الحالية، وهنبعت رسالة تأكيد على إيميلك. كلمة السر ما بتتغيرش غير لما تفتح اللينك اللي في الرسالة وتحدد الكلمة الجديدة.
+          </p>
+          <div className="mt-3 flex gap-2">
+            <div className="relative flex-1">
               <input
-                type={showOldPassword ? 'text' : 'password'}
-                value={oldPassword}
-                onChange={(e) => setOldPassword(e.target.value)}
-                placeholder="كلمة السر القديمة..."
-                className="w-full rounded-xl border border-slate-300 py-2 pr-3 pl-10 text-sm"
+                type={showCurrent ? 'text' : 'password'}
+                value={currentPassword}
+                onChange={(e) => { setCurrentPassword(e.target.value); setPwNotice(''); }}
+                placeholder="كلمة السر الحالية"
+                autoComplete="current-password"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 pl-10 text-sm"
               />
               <button
                 type="button"
-                onClick={() => setShowOldPassword((s) => !s)}
-                aria-label={showOldPassword ? 'إخفاء كلمة السر' : 'إظهار كلمة السر'}
-                className="absolute left-3 top-2.5 text-slate-400 hover:text-slate-600"
+                onClick={() => setShowCurrent((v) => !v)}
+                aria-label={showCurrent ? 'إخفاء كلمة السر' : 'إظهار كلمة السر'}
+                className="absolute left-2 top-1.5 rounded-lg p-1 text-slate-400 hover:text-slate-700"
               >
-                {showOldPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                {showCurrent ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
             <button
               type="button"
-              onClick={handleSecurePasswordReset}
-              disabled={sendingPwReset}
-              className="w-full rounded-xl border border-emerald-600 bg-emerald-50 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100 disabled:opacity-60"
+              disabled={pwBusy || !currentPassword}
+              onClick={async () => {
+                setError('');
+                setPwNotice('');
+                setPwBusy(true);
+                try {
+                  const sentTo = await requestPasswordChangeWithEmailConfirmation(currentPassword);
+                  setCurrentPassword('');
+                  setPwNotice(`بعتنالك رسالة تأكيد على ${sentTo}. افتح اللينك وحدد كلمة السر الجديدة.`);
+                  playSuccessSound();
+                } catch (err) {
+                  const code = err?.code || '';
+                  if (code === 'app/google-account') {
+                    setError('حسابك داخل بجوجل، فكلمة السر بتتغير من حساب جوجل نفسه.');
+                  } else if (code.includes('wrong-password') || code.includes('invalid-credential')) {
+                    setError('كلمة السر الحالية مش صح.');
+                  } else if (code.includes('too-many-requests')) {
+                    setError('محاولات كتير، استنى شوية وجرب تاني.');
+                  } else {
+                    setError('تعذر بدء تغيير كلمة السر. جرب تاني.');
+                  }
+                } finally {
+                  setPwBusy(false);
+                }
+              }}
+              className="whitespace-nowrap rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
             >
-              {sendingPwReset ? 'جاري التحقق والإرسال...' : 'إرسال رابط تغيير كلمة السر على الإيميل'}
+              {pwBusy ? '...' : 'أرسل التأكيد'}
             </button>
           </div>
-        )}
+          {pwNotice && <p className="mt-2 rounded-xl bg-emerald-50 px-3 py-2 text-[11px] text-emerald-800">{pwNotice}</p>}
+        </div>
 
-        {error && <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-600">{error}</p>}
-        {pwSuccess && <p className="rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-700 leading-relaxed">{pwSuccess}</p>}
+        {privacyLock && (
+          <PrivacyLockSection
+            status={privacyLock.status}
+            busy={privacyLock.busy}
+            cryptoAvailable={privacyLock.cryptoAvailable}
+            onEnable={privacyLock.onEnable}
+            onDisable={privacyLock.onDisable}
+            onExportBackup={privacyLock.onExportBackup}
+          />
+        )}
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
-import { Download, Upload, LogOut, Share2, Home, CheckSquare, Target, CalendarDays, Menu, X } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { Download, Upload, LogOut, Volume2, VolumeX, Home, Repeat, Wallet, BarChart3, StickyNote, MoreHorizontal, X, ChevronLeft } from 'lucide-react';
 import {
   isFirebaseConfigured,
   logoutFirebase,
@@ -10,10 +10,22 @@ import {
   fetchTodayGoogleCalendarEvents,
 } from './firebase';
 import {
+  isEncryptedDocument,
+  isWebCryptoAvailable,
+  readLockInfo,
+  createLockedDocument,
+  sealDataWithKey,
+  unlockDocument,
+  PrivacyLockError,
+} from './lib/privacyLock';
+import {
   DEFAULT_PRAYERS,
   WEEK_DAYS,
   FULL_RIDDLES_BY_LEVEL,
   playSuccessSound,
+  unlockAudio,
+  getSoundMuted,
+  setSoundMuted,
   getTodayDayId,
   getTodayDateKey,
   getCurrentMonthKey,
@@ -23,18 +35,20 @@ import {
   createEmptyUserData,
 } from './constants/data';
 import AuthScreen from './components/AuthScreen';
+import PrivacyLockScreen from './components/PrivacyLockScreen';
+import ProfileModal from './components/ProfileModal';
 import DashboardTab from './components/DashboardTab';
-const ProfileModal = lazy(() => import('./components/ProfileModal'));
-const OnboardingModal = lazy(() => import('./components/OnboardingModal'));
-const ShareSummaryModal = lazy(() => import('./components/ShareSummaryModal'));
-const HabitsTab = lazy(() => import('./components/HabitsTab'));
-const BadHabitsTab = lazy(() => import('./components/BadHabitsTab'));
-const GoalsTab = lazy(() => import('./components/GoalsTab'));
-const CalendarTab = lazy(() => import('./components/CalendarTab'));
-const BrainTab = lazy(() => import('./components/BrainTab'));
-const PrayersTab = lazy(() => import('./components/PrayersTab'));
-const WorkTab = lazy(() => import('./components/WorkTab'));
-const FinanceTab = lazy(() => import('./components/FinanceTab'));
+import FirstRunSetup from './components/FirstRunSetup';
+const HabitsTab = React.lazy(() => import('./components/HabitsTab'));
+const BadHabitsTab = React.lazy(() => import('./components/BadHabitsTab'));
+const GoalsTab = React.lazy(() => import('./components/GoalsTab'));
+const CalendarTab = React.lazy(() => import('./components/CalendarTab'));
+const BrainTab = React.lazy(() => import('./components/BrainTab'));
+const PrayersTab = React.lazy(() => import('./components/PrayersTab'));
+const WorkTab = React.lazy(() => import('./components/WorkTab'));
+const FinanceTab = React.lazy(() => import('./components/FinanceTab'));
+const NotesTab = React.lazy(() => import('./components/NotesTab'));
+const StatsTab = React.lazy(() => import('./components/StatsTab'));
 
 export default function App() {
   const [session, setSession] = useState(null);
@@ -46,8 +60,6 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const [nowTime, setNowTime] = useState(new Date());
   const [profileModalOpen, setProfileModalOpen] = useState(false);
-  const [shareModalOpen, setShareModalOpen] = useState(false);
-  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
 
   const todayDayId = getTodayDayId();
   const [selectedDay, setSelectedDay] = useState(todayDayId);
@@ -85,6 +97,21 @@ export default function App() {
   const [newTxAmount, setNewTxAmount] = useState('');
   const [newTxType, setNewTxType] = useState('expense');
   const [smsText, setSmsText] = useState('');
+
+  // مفتاح كتم صوت الإنجاز
+  const [soundMuted, setSoundMutedState] = useState(() => getSoundMuted());
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  // قفل الخصوصية (اختياري): off = بيانات عادية، locked = مستند مشفر مستني الكلمة، unlocked = مفتوح
+  const [lockStatus, setLockStatus] = useState('off');
+  const [lockBusy, setLockBusy] = useState(false);
+  const [lockError, setLockError] = useState('');
+  const lockKeyRef = useRef(null);
+  const lockInfoRef = useRef(null);
+  const lockedDocRef = useRef(null);
+  const lockStatusRef = useRef('off');
+  const lastSavedRef = useRef('');
+  const authPhotoRef = useRef('');
 
   // Work & Worship
   const [newTaskTitle, setNewTaskTitle] = useState('');
@@ -129,16 +156,35 @@ export default function App() {
     setTimeout(() => setToast(null), 3000);
   }
 
+  // فتح الصوت على أول لمسة (شرط iOS Safari) — مرة واحدة بس
+  useEffect(() => {
+    const onFirstGesture = () => {
+      unlockAudio();
+      window.removeEventListener('pointerdown', onFirstGesture);
+      window.removeEventListener('touchstart', onFirstGesture);
+      window.removeEventListener('keydown', onFirstGesture);
+    };
+    window.addEventListener('pointerdown', onFirstGesture, { once: true, passive: true });
+    window.addEventListener('touchstart', onFirstGesture, { once: true, passive: true });
+    window.addEventListener('keydown', onFirstGesture, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', onFirstGesture);
+      window.removeEventListener('touchstart', onFirstGesture);
+      window.removeEventListener('keydown', onFirstGesture);
+    };
+  }, []);
+
   // Subscribe to real Firebase Auth state
   useEffect(() => {
     const unsub = subscribeAuth((fbUser) => {
       if (fbUser) {
+        authPhotoRef.current = fbUser.photoURL || '';
         setSession({
           uid: fbUser.uid,
           name: fbUser.displayName || fbUser.email?.split('@')[0] || 'مستخدم',
           email: (fbUser.email || '').toLowerCase(),
-          photoURL: fbUser.photoURL || '',
           provider: fbUser.providerData?.[0]?.providerId === 'google.com' ? 'google' : 'email',
+          photo: fbUser.photoURL || '',
         });
       } else {
         setSession(null);
@@ -151,13 +197,27 @@ export default function App() {
   }, []);
 
   // Load user data from Firestore with 3 retry attempts & strict write lock
-  const fetchUserDataWithRetry = useCallback(async (uid, fallbackPhotoURL = '') => {
+  const fetchUserDataWithRetry = useCallback(async (uid) => {
     setDataLoaded(false);
     setLoadError(null);
     let lastErr = null;
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         const cloud = await loadCloudUserData(uid);
+        if (isEncryptedDocument(cloud)) {
+          // مستند مشفر: ممنوع عرض البيانات أو أي كتابة على Firestore قبل ما القفل يتفتح
+          lockKeyRef.current = null;
+          lockInfoRef.current = readLockInfo(cloud);
+          lockedDocRef.current = cloud;
+          lockStatusRef.current = 'locked';
+          setLockStatus('locked');
+          setDataLoaded(false);
+          return;
+        }
+        if (lockStatusRef.current === 'locked') {
+          lockStatusRef.current = 'off';
+          setLockStatus('off');
+        }
         if (cloud) {
           const base = createEmptyUserData();
           setData({
@@ -173,13 +233,20 @@ export default function App() {
             calendarLogs: cloud.calendarLogs || {},
             transactionsByMonth: cloud.transactionsByMonth || base.transactionsByMonth,
             dailyCheckIn: { ...base.dailyCheckIn, ...(cloud.dailyCheckIn || {}) },
-            profile: { ...base.profile, ...(cloud.profile || {}), avatar: cloud.profile?.avatar || fallbackPhotoURL || '' },
+            profile: {
+              ...base.profile,
+              ...(cloud.profile || {}),
+              // صورة جوجل بتتحط أوتوماتيك لو مفيش صورة محفوظة
+              ...(!(cloud.profile || {}).avatar && authPhotoRef.current ? { avatar: authPhotoRef.current } : {}),
+            },
             brainProgress: cloud.brainProgress || base.brainProgress,
-            onboardingDone: cloud.onboardingDone !== undefined ? cloud.onboardingDone : true,
-            hasSampleData: Boolean(cloud.hasSampleData),
+            // مستخدم قديم عنده مستند فعلاً = خلص الإعداد، مفيش داعي نشوف شاشة أول مرة
+            setupDone: typeof cloud.setupDone === 'boolean' ? cloud.setupDone : true,
           });
         } else {
-          setData({ ...createEmptyUserData(), profile: { bio: '', avatar: fallbackPhotoURL || '' }, onboardingDone: false, hasSampleData: false });
+          const fresh = createEmptyUserData();
+          if (authPhotoRef.current) fresh.profile = { ...fresh.profile, avatar: authPhotoRef.current };
+          setData(fresh);
         }
         setDataLoaded(true);
         return;
@@ -195,19 +262,38 @@ export default function App() {
 
   useEffect(() => {
     if (!session?.uid) return;
-    fetchUserDataWithRetry(session.uid, session.photoURL || '');
+    fetchUserDataWithRetry(session.uid);
   }, [session?.uid, fetchUserDataWithRetry]);
 
-  // Save user data to Firestore ONLY after initial load succeeded (no blind overwrites)
+  // Save user data to Firestore ONLY after initial load succeeded (no blind overwrites).
+  // لو قفل الخصوصية مفعّل، البيانات بتتشفر هنا قبل الكتابة والمستند بيتستبدل بالكامل.
   useEffect(() => {
     if (!session?.uid || !dataLoaded || loadError) return;
-    const t = setTimeout(() => {
-      saveCloudUserData(session.uid, data).catch(() => {
+    if (lockStatus === 'locked') return;
+    const serialized = JSON.stringify(data);
+    if (serialized === lastSavedRef.current) return;
+    const t = setTimeout(async () => {
+      try {
+        if (lockStatus === 'unlocked' && lockKeyRef.current && lockInfoRef.current) {
+          const sealed = await sealDataWithKey({
+            key: lockKeyRef.current,
+            salt: lockInfoRef.current.salt,
+            iterations: lockInfoRef.current.iterations,
+            data,
+            meta: { lockedAt: lockInfoRef.current.lockedAt },
+          });
+          lockedDocRef.current = sealed;
+          await saveCloudUserData(session.uid, sealed, { replace: true });
+        } else {
+          await saveCloudUserData(session.uid, data);
+        }
+        lastSavedRef.current = serialized;
+      } catch {
         showToast('تعذر حفظ التعديل سحابياً، تحقق من الإنترنت');
-      });
+      }
     }, 600);
     return () => clearTimeout(t);
-  }, [data, session?.uid, dataLoaded, loadError]);
+  }, [data, session?.uid, dataLoaded, loadError, lockStatus]);
 
   useEffect(() => {
     const id = setInterval(() => setNowTime(new Date()), 1000);
@@ -284,95 +370,135 @@ export default function App() {
     return () => clearInterval(interval);
   }, [timerRunning, customMinutes]);
 
-  // Auto-logout after 30 minutes of inactivity
-  useEffect(() => {
-    if (!session) return;
-    let idleTimer;
-    const IDLE_MS = 30 * 60 * 1000;
-    const resetTimer = () => {
-      clearTimeout(idleTimer);
-      idleTimer = setTimeout(() => {
-        logoutFirebase().catch(() => {});
-        setSession(null);
-        setDataLoaded(false);
-        setLoadError(null);
-        setData(createEmptyUserData());
-        showToast('تم تسجيل الخروج تلقائياً لعدم النشاط');
-      }, IDLE_MS);
-    };
-    const events = ['mousedown', 'mousemove', 'keydown', 'scroll', 'touchstart'];
-    events.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }));
-    resetTimer();
-    return () => {
-      clearTimeout(idleTimer);
-      events.forEach((ev) => window.removeEventListener(ev, resetTimer));
-    };
-  }, [session]);
-
-  const handleOnboardingComplete = ({ name, firstGoal, firstHabit, includeSample }) => {
-    setSession((prev) => (prev ? { ...prev, name } : prev));
-    setData((prev) => {
-      const nextHabits = [];
-      if (firstHabit) nextHabits.push(firstHabit);
-      if (includeSample) {
-        nextHabits.push(
-          ...(prev.habits || []).map((h) => ({ ...h, isSample: true }))
-        );
-      }
-      const nextGoals = { ...(prev.goals || { daily: [], weekly: [], monthly: [], yearly: [] }) };
-      if (firstGoal) nextGoals.yearly = [firstGoal, ...(nextGoals.yearly || [])];
-      if (includeSample && (!firstGoal)) {
-        nextGoals.yearly = [
-          {
-            id: 'sample_g1',
-            area: 'التعلم والتطوير',
-            title: 'مثال: قراءة 6 كتب خلال السنة',
-            steps: [
-              { id: 'sg1', title: 'كتاب كل شهرين بمعدل 10 صفحات يومياً', done: false },
-              { id: 'sg2', title: 'تلخيص أهم فكرة بعد كل كتاب', done: false },
-            ],
-            comment: '',
-            isSample: true,
-          },
-        ];
-      }
-      const nextWork = includeSample
-        ? [{ id: 'sample_w1', title: 'مثال: مراجعة أولويات الأسبوع', project: 'تخطيط', priority: 'متوسطة', status: 'todo', isSample: true }]
-        : (prev.workTasks || []);
-      return {
-        ...prev,
-        habits: nextHabits.length ? nextHabits : prev.habits,
-        goals: nextGoals,
-        workTasks: nextWork,
-        onboardingDone: true,
-        hasSampleData: Boolean(includeSample),
-      };
-    });
-    playSuccessSound();
-    showToast('أهلاً بيك في مَسار — مساحتك جاهزة الآن');
+  // فتح قفل الخصوصية: مفيش أي كتابة هنا — لو الكلمة غلط بنرجع رسالة ونعرض المحاولة تاني
+  const handleUnlockPrivacy = async (passphrase) => {
+    if (!session?.uid) return false;
+    setLockBusy(true);
+    setLockError('');
+    try {
+      const { data: plain, key, salt, iterations, lockedAt } = await unlockDocument({
+        passphrase,
+        doc: lockedDocRef.current,
+      });
+      const merged = { ...createEmptyUserData(), ...plain };
+      lockKeyRef.current = key;
+      lockInfoRef.current = { salt, iterations, lockedAt };
+      lockStatusRef.current = 'unlocked';
+      setLockStatus('unlocked');
+      setData(merged);
+      // النسخة دي هي نفسها المحفوظة، ففتح القفل نفسه مش بيكتب حاجة
+      lastSavedRef.current = JSON.stringify(merged);
+      setDataLoaded(true);
+      return true;
+    } catch (err) {
+      setLockError(
+        err instanceof PrivacyLockError ? err.message : 'تعذر فتح القفل. تأكد من الكلمة وجرّب تاني.'
+      );
+      return false;
+    } finally {
+      setLockBusy(false);
+    }
   };
 
-  const clearSampleData = () => {
-    setData((prev) => ({
-      ...prev,
-      habits: (prev.habits || []).filter((h) => !h.isSample),
-      workTasks: (prev.workTasks || []).filter((w) => !w.isSample),
-      goals: Object.fromEntries(
-        Object.entries(prev.goals || {}).map(([k, arr]) => [k, (arr || []).filter((g) => !g.isSample)])
-      ),
-      hasSampleData: false,
-    }));
-    showToast('تم مسح البيانات التجريبية بنجاح');
+  // تفعيل قفل الخصوصية: تشفير كامل للبيانات ثم استبدال المستند (عشان الحقول العادية تتمسح)
+  const handleEnablePrivacyLock = async (passphrase) => {
+    if (!session?.uid) throw new PrivacyLockError('not-authenticated', 'لازم تكون مسجل دخول.');
+    const previousStatus = lockStatusRef.current;
+    lockStatusRef.current = 'locked'; // امنع أي كتابة غير مشفرة أثناء التبديل
+    setLockBusy(true);
+    try {
+      const snapshot = data;
+      const { doc, key, salt, iterations, lockedAt } = await createLockedDocument({ passphrase, data: snapshot });
+      await saveCloudUserData(session.uid, doc, { replace: true });
+      lockKeyRef.current = key;
+      lockInfoRef.current = { salt, iterations, lockedAt };
+      lockedDocRef.current = doc;
+      lockStatusRef.current = 'unlocked';
+      setLockStatus('unlocked');
+      lastSavedRef.current = JSON.stringify(snapshot);
+      playSuccessSound();
+      showToast('تم تفعيل قفل الخصوصية — بياناتك بقت مشفرة');
+      return true;
+    } catch (err) {
+      lockStatusRef.current = previousStatus;
+      throw err instanceof PrivacyLockError
+        ? err
+        : new PrivacyLockError('save-failed', 'تعذر حفظ النسخة المشفرة في السحابة. القفل ما اتفعّلش وبياناتك زي ما هي.');
+    } finally {
+      setLockBusy(false);
+    }
+  };
+
+  // إلغاء القفل: لازم كلمة القفل الحالية (بنتحقق منها على آخر نسخة محفوظة فعلًا)، وبعدها البيانات تتحفظ عادية
+  const handleDisablePrivacyLock = async (passphrase) => {
+    if (!session?.uid) throw new PrivacyLockError('not-authenticated', 'لازم تكون مسجل دخول.');
+    const previousStatus = lockStatusRef.current;
+    setLockBusy(true);
+    try {
+      const latest = await loadCloudUserData(session.uid);
+      if (!isEncryptedDocument(latest)) {
+        throw new PrivacyLockError('not-encrypted', 'المستند المحفوظ مش مشفر، فمفيش قفل يتلغى.');
+      }
+      await unlockDocument({ passphrase, doc: latest });
+      lockStatusRef.current = 'locked'; // امنع الكتابة المشفرة أثناء التبديل
+      const snapshot = data;
+      await saveCloudUserData(session.uid, snapshot, { replace: true });
+      lockKeyRef.current = null;
+      lockInfoRef.current = null;
+      lockedDocRef.current = null;
+      lockStatusRef.current = 'off';
+      setLockStatus('off');
+      lastSavedRef.current = JSON.stringify(snapshot);
+      showToast('تم إلغاء قفل الخصوصية — البيانات بقت تتحفظ عادية');
+      return true;
+    } catch (err) {
+      lockStatusRef.current = previousStatus;
+      throw err instanceof PrivacyLockError
+        ? err
+        : new PrivacyLockError('save-failed', 'تعذر إلغاء القفل. بياناتك المشفرة زي ما هي، جرّب تاني.');
+    } finally {
+      setLockBusy(false);
+    }
   };
 
   const handleLogout = async () => {
     await logoutFirebase().catch(() => {});
+    lockKeyRef.current = null;
+    lockInfoRef.current = null;
+    lockedDocRef.current = null;
+    lockStatusRef.current = 'off';
+    lastSavedRef.current = '';
+    setLockStatus('off');
+    setLockError('');
     setSession(null);
     setDataLoaded(false);
     setLoadError(null);
     setData(createEmptyUserData());
     setGoogleEvents([]);
   };
+  // تسجيل خروج تلقائي بعد فترة من عدم النشاط (20 دقيقة)
+  useEffect(() => {
+    if (!session?.uid) return;
+    // 20 دقيقة افتراضيًا. masar_idle_ms بتستخدمها تجربة المتصفح بس عشان تختبر الخروج التلقائي بسرعة.
+    const IDLE_LIMIT_MS =
+      Number(window.localStorage.getItem('masar_idle_ms')) || 20 * 60 * 1000;
+    let timer = null;
+    const arm = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        showToast('تم تسجيل الخروج تلقائيًا بعد فترة من عدم النشاط');
+        handleLogout();
+      }, IDLE_LIMIT_MS);
+    };
+    const events = ['pointerdown', 'keydown', 'touchstart', 'scroll', 'visibilitychange'];
+    events.forEach((ev) => window.addEventListener(ev, arm, { passive: true }));
+    arm();
+    return () => {
+      if (timer) clearTimeout(timer);
+      events.forEach((ev) => window.removeEventListener(ev, arm));
+    };
+  }, [session?.uid]);
+
 
   const handleConnectGoogleCalendar = async () => {
     try {
@@ -452,16 +578,12 @@ export default function App() {
     }));
   };
 
-  const updateHabit = (id, updates) => {
+  const deleteHabit = (id) => setData((prev) => ({ ...prev, habits: prev.habits.filter((h) => h.id !== id) }));
+  const updateHabit = (id, patch) =>
     setData((prev) => ({
       ...prev,
-      habits: prev.habits.map((h) => (h.id === id ? { ...h, ...updates } : h)),
+      habits: prev.habits.map((h) => (h.id === id ? { ...h, ...patch } : h)),
     }));
-    playSuccessSound();
-    showToast('تم تحديث العادة');
-  };
-
-  const deleteHabit = (id) => setData((prev) => ({ ...prev, habits: prev.habits.filter((h) => h.id !== id) }));
 
   // Bad Habits (consistent names matching BadHabitsTab)
   const addBadHabit = (e) => {
@@ -788,7 +910,11 @@ export default function App() {
         if (t.id !== id) return t;
         const nextStatus = order[t.status] || 'in_progress';
         if (nextStatus === 'done') playSuccessSound();
-        return { ...t, status: nextStatus };
+        return {
+          ...t,
+          status: nextStatus,
+          completedAt: nextStatus === 'done' ? new Date().toISOString() : null,
+        };
       }),
     }));
   };
@@ -1009,12 +1135,14 @@ export default function App() {
     }
   };
 
-  const exportBackup = () => {
+  const exportBackup = (fileName) => {
+    // الزرار بيبعت event، فبناخد الاسم بس لو كان نص
+    const name = typeof fileName === 'string' && fileName ? fileName : 'thabat-backup.json';
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'masar-backup.json';
+    a.download = name;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -1048,11 +1176,6 @@ export default function App() {
     });
   }, [data.habits]);
 
-  const weeklyAvgPct = useMemo(() => {
-    if (!weeklyChartData.length) return 0;
-    return Math.round(weeklyChartData.reduce((a, b) => a + b.نسبة_الإنجاز, 0) / weeklyChartData.length);
-  }, [weeklyChartData]);
-
   const gregorianStr = nowTime.toLocaleDateString('ar-EG', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
   let hijriStr = '';
   try {
@@ -1062,17 +1185,136 @@ export default function App() {
   }
   const timeStr = nowTime.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-  const navItems = [
-    { id: 'dashboard', label: 'الرئيسية' },
-    { id: 'habits', label: 'العادات اليومية' },
-    { id: 'badHabits', label: 'عادات أبطلها' },
+  // ── الكتابة السريعة: بتصنّف النص وتحفظه في مكانه الصح ──
+  const addQuickItem = (type, text, amount) => {
+    const clean = (text || '').trim();
+    if (!clean) return null;
+    const id = `q_${type}_${Date.now()}`;
+    setData((prev) => {
+      const next = { ...prev };
+      if (type === 'task') {
+        next.workTasks = [
+          { id, title: clean, project: 'عام', priority: 'متوسطة', status: 'todo', completedAt: null },
+          ...(prev.workTasks || []),
+        ];
+      } else if (type === 'habit') {
+        next.habits = [
+          ...(prev.habits || []),
+          { id, title: clean, category: 'تطوير', time: '', streak: 0, subHabits: [], week: {} },
+        ];
+      } else if (type === 'expense') {
+        const month = getCurrentMonthKey();
+        const tx = {
+          id,
+          title: clean,
+          amount: Number(amount) || 0,
+          type: 'expense',
+          date: new Date().toLocaleDateString('ar-EG'),
+          source: 'كتابة سريعة',
+        };
+        next.transactionsByMonth = {
+          ...(prev.transactionsByMonth || {}),
+          [month]: [tx, ...((prev.transactionsByMonth || {})[month] || [])],
+        };
+      } else if (type === 'goal') {
+        next.goals = {
+          ...(prev.goals || {}),
+          daily: [{ id, area: 'شخصي', title: clean, steps: [], comment: '' }, ...((prev.goals || {}).daily || [])],
+        };
+      } else {
+        next.notes = [
+          { id, text: clean, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
+          ...(prev.notes || []),
+        ];
+      }
+      return next;
+    });
+    return id;
+  };
+
+  const removeQuickItem = (type, id) => {
+    setData((prev) => {
+      const next = { ...prev };
+      if (type === 'task') next.workTasks = (prev.workTasks || []).filter((t) => t.id !== id);
+      else if (type === 'habit') next.habits = (prev.habits || []).filter((h) => h.id !== id);
+      else if (type === 'expense') {
+        const byMonth = { ...(prev.transactionsByMonth || {}) };
+        Object.keys(byMonth).forEach((m) => {
+          byMonth[m] = (byMonth[m] || []).filter((t) => t.id !== id);
+        });
+        next.transactionsByMonth = byMonth;
+      } else if (type === 'goal') {
+        const goals = { ...(prev.goals || {}) };
+        Object.keys(goals).forEach((k) => {
+          if (Array.isArray(goals[k])) goals[k] = goals[k].filter((g) => g.id !== id);
+        });
+        next.goals = goals;
+      } else next.notes = (prev.notes || []).filter((n) => n.id !== id);
+      return next;
+    });
+  };
+
+  const updateNote = (id, text) => {
+    const clean = (text || '').trim();
+    if (!clean) return;
+    setData((prev) => ({
+      ...prev,
+      notes: (prev.notes || []).map((n) =>
+        n.id === id ? { ...n, text: clean, updatedAt: new Date().toISOString() } : n
+      ),
+    }));
+  };
+
+  const deleteNote = (id) => {
+    setData((prev) => ({ ...prev, notes: (prev.notes || []).filter((n) => n.id !== id) }));
+  };
+
+  const handleFirstRunFinish = ({ name, goal, habit }) => {
+    setSession((prev) => (prev ? { ...prev, name } : prev));
+    setData((prev) => {
+      const next = { ...prev, setupDone: true };
+      if (goal) {
+        next.goals = {
+          ...(prev.goals || {}),
+          daily: [
+            { id: 'g_' + Date.now(), area: 'شخصي', title: goal, steps: generateSmartGoalSteps(goal, 'شخصي'), comment: '' },
+            ...((prev.goals || {}).daily || []),
+          ],
+        };
+      }
+      if (habit) {
+        next.habits = [
+          ...(prev.habits || []),
+          { id: 'h_' + Date.now(), title: habit, category: 'تطوير', time: '', streak: 0, subHabits: [], week: {} },
+        ];
+      }
+      return next;
+    });
+    playSuccessSound();
+    showToast('جاهز — ابدأ بأول مهمة');
+  };
+
+  const skipFirstRun = () => {
+    setData((prev) => ({ ...prev, setupDone: true }));
+  };
+
+  // 5 تابات أساسية بس، وأي حاجة تانية تحت «المزيد»
+  const primaryNav = [
+    { id: 'dashboard', label: 'النهاردة', Icon: Home },
+    { id: 'habits', label: 'عاداتي', Icon: Repeat },
+    { id: 'finance', label: 'فلوسي', Icon: Wallet },
+    { id: 'stats', label: 'إنجازي', Icon: BarChart3 },
+    { id: 'notes', label: 'ملاحظاتي', Icon: StickyNote },
+  ];
+  const moreNav = [
+    { id: 'work', label: 'العمل والتركيز' },
+    { id: 'prayers', label: 'الصلوات والعبادات' },
     { id: 'goals', label: 'الأهداف والتقسيم' },
+    { id: 'badHabits', label: 'عادات أبطلها' },
     { id: 'calendar', label: 'جدول الشهر' },
     { id: 'brain', label: 'تنشيط الذاكرة' },
-    { id: 'prayers', label: 'الصلوات والعبادات' },
-    { id: 'work', label: 'العمل والتركيز' },
-    { id: 'finance', label: 'المصروفات' },
   ];
+  const navItems = [...primaryNav.map(({ id, label }) => ({ id, label })), ...moreNav];
 
   if (!authReady) {
     return (
@@ -1084,6 +1326,18 @@ export default function App() {
 
   if (!isFirebaseConfigured || !session) {
     return <AuthScreen onAuthenticated={setSession} showToast={showToast} />;
+  }
+
+  if (lockStatus === 'locked') {
+    return (
+      <PrivacyLockScreen
+        email={session.email}
+        busy={lockBusy}
+        error={lockError}
+        onUnlock={handleUnlockPrivacy}
+        onLogout={handleLogout}
+      />
+    );
   }
 
   if (loadError) {
@@ -1115,12 +1369,12 @@ export default function App() {
   }
 
   const ctx = {
-    session, data, setData, setActiveTab, showToast, openProfileModal: () => setProfileModalOpen(true),
+    session, data, setData, setActiveTab, showToast, playSuccessSound, openProfileModal: () => setProfileModalOpen(true),
     selectedDay, setSelectedDay, todayHabitsDone, habitsPercent, prayersDoneCount, prayersPercent,
     dailyTip, weeklyChartData, todayDayId,
     newHabitTitle, setNewHabitTitle, newHabitTime, setNewHabitTime, newHabitCat, setNewHabitCat,
     expandedHabits, setExpandedHabits,
-    addHabit, updateHabit, toggleHabitDay, deleteHabit, subHabitInputs, setSubHabitInputs, addSubHabit, toggleSubHabit,
+    addHabit, toggleHabitDay, deleteHabit, updateHabit, subHabitInputs, setSubHabitInputs, addSubHabit, toggleSubHabit,
     newBadHabitTitle, setNewBadHabitTitle, newBadHabitSince, setNewBadHabitSince, newBadHabitNote, setNewBadHabitNote,
     badStepInputs, setBadStepInputs, updateBadHabitComment,
     addBadHabit, incrementCleanDay, resetBadHabit, deleteBadHabit, addBadHabitStep, toggleBadHabitStep,
@@ -1143,6 +1397,7 @@ export default function App() {
     customMinutes, setTimerPreset, formatTimer, timerSeconds, timerRunning, setTimerRunning,
     newTaskTitle, setNewTaskTitle, newTaskProject, setNewTaskProject, newTaskPriority, setNewTaskPriority,
     addWorkTask, cycleTaskStatus, deleteWorkTask,
+    addQuickItem, removeQuickItem, updateNote, deleteNote,
     financeSummary, smsText, setSmsText, handleParseBankSms,
     newTxTitle, setNewTxTitle, newTxAmount, setNewTxAmount, newTxType, setNewTxType,
     handleAddTransaction, monthTransactions, deleteTransaction, financePieData,
@@ -1157,182 +1412,164 @@ export default function App() {
         </div>
       )}
 
-      <Suspense fallback={null}>
-        {profileModalOpen && (
-          <ProfileModal
-            open={profileModalOpen}
-            onClose={() => setProfileModalOpen(false)}
-            session={session}
-            setSession={setSession}
-            data={data}
-            setData={setData}
-            playSuccessSound={playSuccessSound}
-            showToast={showToast}
-          />
-        )}
-        {!data.onboardingDone && (
-          <OnboardingModal
-            open={!data.onboardingDone}
-            initialName={session?.name || ''}
-            onComplete={handleOnboardingComplete}
-          />
-        )}
-        {shareModalOpen && (
-          <ShareSummaryModal
-            open={shareModalOpen}
-            onClose={() => setShareModalOpen(false)}
-            userName={session?.name || ''}
-            habitsPercent={habitsPercent}
-            weeklyAvgPct={weeklyAvgPct}
-            prayersDoneCount={prayersDoneCount}
-            brainScore={data.brainScore || 0}
-            showToast={showToast}
-          />
-        )}
-      </Suspense>
+      <ProfileModal
+        open={profileModalOpen}
+        onClose={() => setProfileModalOpen(false)}
+        session={session}
+        setSession={setSession}
+        data={data}
+        setData={setData}
+        playSuccessSound={playSuccessSound}
+        showToast={showToast}
+        privacyLock={{
+          status: lockStatus,
+          busy: lockBusy,
+          cryptoAvailable: isWebCryptoAvailable(),
+          onEnable: handleEnablePrivacyLock,
+          onDisable: handleDisablePrivacyLock,
+          onExportBackup: () => exportBackup('masar-backup-before-lock.json'),
+        }}
+      />
 
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:px-6 sm:py-3">
-          <div className="min-w-0">
-            <h1 className="truncate text-base sm:text-lg font-bold text-slate-900">مَسار — منصة حياتي</h1>
-            <p className="truncate text-[11px] sm:text-xs text-slate-500">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div>
+            <h1 className="text-base sm:text-lg font-bold text-slate-900">مَسار — منصة حياتي</h1>
+            <p className="text-xs text-slate-500">
               {gregorianStr} {hijriStr ? `• ${hijriStr}` : ''} • <span className="font-mono font-bold text-emerald-600">{timeStr}</span>
             </p>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
-              onClick={() => setShareModalOpen(true)}
-              aria-label="دعوة ومشاركة"
-              className="flex min-h-[38px] items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+              onClick={() => {
+                const next = !soundMuted;
+                setSoundMuted(next);
+                setSoundMutedState(next);
+                if (!next) playSuccessSound();
+              }}
+              aria-label={soundMuted ? 'تشغيل صوت الإنجاز' : 'كتم صوت الإنجاز'}
+              title={soundMuted ? 'الصوت مقفول' : 'الصوت مفتوح'}
+              className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
             >
-              <Share2 className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">مشاركة</span>
+              {soundMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
             </button>
-            <button onClick={exportBackup} aria-label="تصدير" className="hidden sm:flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100">
+            <button onClick={exportBackup} className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100">
               <Download className="h-3.5 w-3.5" />
-              <span>تصدير</span>
+              <span className="hidden sm:inline">تصدير</span>
             </button>
-            <label className="hidden sm:flex min-h-[38px] cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100">
+            <label className="flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100">
               <Upload className="h-3.5 w-3.5" />
-              <span>استيراد</span>
+              <span className="hidden sm:inline">استيراد</span>
               <input type="file" accept=".json" onChange={handleImport} className="hidden" />
             </label>
-            <button onClick={handleLogout} aria-label="خروج" className="flex min-h-[38px] items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-100">
+            <button
+              onClick={() => setMoreOpen((v) => !v)}
+              aria-label="المزيد"
+              className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 sm:hidden"
+            >
+              <MoreHorizontal className="h-3.5 w-3.5" />
+              <span>المزيد</span>
+            </button>
+            <button onClick={handleLogout} className="flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-100">
               <LogOut className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">خروج</span>
+              <span>خروج</span>
             </button>
           </div>
         </div>
 
-        {/* Desktop top nav */}
-        <nav className="mx-auto hidden md:flex max-w-7xl gap-1.5 overflow-x-auto px-6 pb-3">
-          {navItems.map((item) => (
+        <nav className="mx-auto hidden max-w-7xl items-center gap-1.5 overflow-x-auto px-4 pb-3 sm:flex sm:px-6">
+          {primaryNav.map((item) => (
             <button
               key={item.id}
-              onClick={() => setActiveTab(item.id)}
-              className={`shrink-0 whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-medium transition ${
+              onClick={() => { setActiveTab(item.id); setMoreOpen(false); }}
+              className={`shrink-0 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-medium transition sm:text-sm ${
                 activeTab === item.id ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
               {item.label}
             </button>
           ))}
+          <button
+            onClick={() => setMoreOpen((v) => !v)}
+            aria-expanded={moreOpen}
+            className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-medium transition sm:text-sm ${
+              moreNav.some((m) => m.id === activeTab)
+                ? 'bg-slate-900 text-white'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            المزيد
+            {moreOpen ? <X className="h-3.5 w-3.5" /> : <MoreHorizontal className="h-3.5 w-3.5" />}
+          </button>
         </nav>
-      </header>
 
-      <main className="mx-auto max-w-7xl px-3 py-4 pb-24 sm:px-6 sm:py-6 md:pb-8">
-        {data.hasSampleData && activeTab === 'dashboard' && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-900">
-            <span>تحتوي صفحتك على بيانات تجريبية لتسهيل البداية.</span>
-            <button onClick={clearSampleData} className="rounded-lg bg-sky-600 px-3 py-1.5 font-bold text-white hover:bg-sky-500">
-              مسح البيانات التجريبية
-            </button>
-          </div>
-        )}
-
-        <Suspense fallback={<div className="py-12 text-center text-sm font-medium text-slate-400">جاري فتح القسم...</div>}>
-          {activeTab === 'dashboard' && <DashboardTab ctx={ctx} />}
-          {activeTab === 'habits' && <HabitsTab ctx={ctx} />}
-          {activeTab === 'badHabits' && <BadHabitsTab ctx={ctx} />}
-          {activeTab === 'goals' && <GoalsTab ctx={ctx} />}
-          {activeTab === 'calendar' && <CalendarTab ctx={ctx} />}
-          {activeTab === 'brain' && <BrainTab ctx={ctx} />}
-          {activeTab === 'prayers' && <PrayersTab ctx={ctx} />}
-          {activeTab === 'work' && <WorkTab ctx={ctx} />}
-          {activeTab === 'finance' && <FinanceTab ctx={ctx} />}
-        </Suspense>
-      </main>
-
-      {/* Mobile "More" Drawer */}
-      {moreMenuOpen && (
-        <div className="fixed inset-0 z-40 flex items-end bg-slate-900/40 md:hidden" onClick={() => setMoreMenuOpen(false)}>
-          <div className="w-full rounded-t-3xl bg-white p-5 pb-8 shadow-2xl space-y-3" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-bold text-slate-800">أقسام أخرى</span>
-              <button onClick={() => setMoreMenuOpen(false)} className="rounded-lg p-1 text-slate-400"><X className="h-5 w-5" /></button>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {[
-                { id: 'badHabits', label: 'عادات أبطلها' },
-                { id: 'brain', label: 'تنشيط الذاكرة' },
-                { id: 'prayers', label: 'الصلوات والعبادات' },
-                { id: 'work', label: 'العمل والتركيز' },
-                { id: 'finance', label: 'المصروفات' },
-              ].map((m) => (
+        {moreOpen && (
+          <div className="mx-auto max-w-7xl px-4 pb-3 sm:px-6">
+            <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 p-2 sm:grid-cols-3">
+              {moreNav.map((item) => (
                 <button
-                  key={m.id}
-                  onClick={() => { setActiveTab(m.id); setMoreMenuOpen(false); }}
-                  className={`min-h-[46px] rounded-xl px-3 py-2.5 text-sm font-bold ${
-                    activeTab === m.id ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700'
+                  key={item.id}
+                  onClick={() => { setActiveTab(item.id); setMoreOpen(false); }}
+                  className={`flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium ${
+                    activeTab === item.id ? 'bg-emerald-600 text-white' : 'bg-white text-slate-700'
                   }`}
                 >
-                  {m.label}
+                  {item.label}
+                  <ChevronLeft className="h-3.5 w-3.5 opacity-60" />
                 </button>
               ))}
-              <button
-                onClick={() => { exportBackup(); setMoreMenuOpen(false); }}
-                className="min-h-[46px] rounded-xl bg-slate-100 px-3 py-2.5 text-sm font-medium text-slate-700"
-              >
-                تصدير نسخة
-              </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </header>
 
-      {/* Mobile-First Thumb-Friendly Bottom Nav */}
-      <nav className="fixed bottom-0 inset-x-0 z-30 flex items-center justify-around border-t border-slate-200 bg-white/95 px-1 py-1.5 backdrop-blur-md md:hidden">
-        {[
-          { id: 'dashboard', label: 'الرئيسية', Icon: Home },
-          { id: 'habits', label: 'العادات', Icon: CheckSquare },
-          { id: 'goals', label: 'الأهداف', Icon: Target },
-          { id: 'calendar', label: 'الشهر', Icon: CalendarDays },
-        ].map(({ id, label, Icon }) => {
-          const active = activeTab === id;
-          return (
+      <main className="mx-auto max-w-7xl px-3 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 sm:pb-6 sm:pt-6">
+        <React.Suspense
+          fallback={
+            <div className="py-16 text-center text-sm font-bold text-emerald-700">جاري التحميل...</div>
+          }
+        >
+        {activeTab === 'dashboard' && <DashboardTab ctx={ctx} />}
+        {activeTab === 'habits' && <HabitsTab ctx={ctx} />}
+        {activeTab === 'badHabits' && <BadHabitsTab ctx={ctx} />}
+        {activeTab === 'goals' && <GoalsTab ctx={ctx} />}
+        {activeTab === 'calendar' && <CalendarTab ctx={ctx} />}
+        {activeTab === 'brain' && <BrainTab ctx={ctx} />}
+        {activeTab === 'prayers' && <PrayersTab ctx={ctx} />}
+        {activeTab === 'work' && <WorkTab ctx={ctx} />}
+        {activeTab === 'finance' && <FinanceTab ctx={ctx} />}
+        {activeTab === 'notes' && <NotesTab ctx={ctx} />}
+        {activeTab === 'stats' && <StatsTab ctx={ctx} />}
+        </React.Suspense>
+      </main>
+
+      {/* شريط التابات السفلي — ظاهر دايمًا على الموبايل */}
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:hidden">
+        <div className="mx-auto flex max-w-md items-stretch justify-between px-1">
+          {primaryNav.map(({ id, label, Icon }) => (
             <button
               key={id}
-              onClick={() => { setActiveTab(id); setMoreMenuOpen(false); }}
-              className={`flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-bold transition ${
-                active ? 'text-emerald-600 bg-emerald-50/70' : 'text-slate-500'
+              onClick={() => setActiveTab(id)}
+              className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] font-bold transition ${
+                activeTab === id ? 'text-emerald-700' : 'text-slate-500'
               }`}
             >
-              <Icon className="h-5 w-5" />
-              <span>{label}</span>
+              <Icon className={`h-5 w-5 ${activeTab === id ? 'text-emerald-600' : 'text-slate-400'}`} />
+              {label}
             </button>
-          );
-        })}
-        <button
-          onClick={() => setMoreMenuOpen((v) => !v)}
-          className={`flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-bold transition ${
-            moreMenuOpen ? 'text-emerald-600 bg-emerald-50/70' : 'text-slate-500'
-          }`}
-        >
-          <Menu className="h-5 w-5" />
-          <span>المزيد</span>
-        </button>
+          ))}
+        </div>
       </nav>
+
+      {data.setupDone === false && (
+        <FirstRunSetup
+          session={session}
+          showToast={showToast}
+          onFinish={handleFirstRunFinish}
+          onSkip={skipFirstRun}
+        />
+      )}
     </div>
   );
 }

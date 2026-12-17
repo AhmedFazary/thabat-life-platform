@@ -48,6 +48,35 @@ export default function BrainTab({ ctx }) {
               </div>
             </div>
 
+            {(() => {
+              const score = data.brainScore || 0;
+              const step = 50;
+              const next = (Math.floor(score / step) + 1) * step;
+              const missing = next - score;
+              const options = [
+                { label: 'سؤال حساب صعب', pts: 30 },
+                { label: 'لغز صعب', pts: 30 },
+                { label: 'سؤال حساب متوسط', pts: 20 },
+                { label: 'لغز متوسط', pts: 20 },
+                { label: 'تمرين ذاكرة مستوى 4', pts: 60 },
+                { label: 'تمرين ذاكرة مستوى 3', pts: 45 },
+              ];
+              const best = options.reduce((a, b) => (b.pts > a.pts ? b : a), options[0]);
+              const needed = Math.max(1, Math.ceil(missing / best.pts));
+              return (
+                <div className="rounded-2xl border border-indigo-200 bg-white p-4 shadow-sm">
+                  <p className="text-xs leading-relaxed text-slate-700">
+                    <span className="font-bold text-indigo-900">النقطة بتزيد من التمارين بس</span> — كل إجابة صح بتزود نقاط على حسب نوعها ومستواها.
+                    إنت على {score} نقطة، وفاضل <span className="font-bold text-indigo-700">{missing} نقطة</span> توصل لـ {next}.
+                    أسرع طريقة: <span className="font-bold">{needed} إجابة صح</span> في {best.label} (+{best.pts} لكل واحدة).
+                  </p>
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.round(((score % step) / step) * 100)}%` }} />
+                  </div>
+                </div>
+              );
+            })()}
+
             <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
               {/* 1. Math */}
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
