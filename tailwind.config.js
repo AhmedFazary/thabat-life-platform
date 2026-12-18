@@ -3,6 +3,10 @@ export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ['Cairo', 'system-ui', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', '"Noto Sans Arabic"', 'Tahoma', 'Arial', 'sans-serif'],
+        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', '"Liberation Mono"', '"Courier New"', 'Cairo', '"Noto Sans Arabic"', 'monospace'],
+      },
       colors: {
         // لوحة أحمد الأولى: رمل دافي + أخضر مريمي + نحاسي هادي
         sand: { 50: '#F7F4EE', 100: '#F1ECE2', 200: '#E8E1D4', 300: '#D9D0BE' },

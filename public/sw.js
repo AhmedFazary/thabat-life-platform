@@ -6,6 +6,8 @@ const CACHE_NAME = 'masar-shell-__BUILD_VERSION__';
 const SHELL = [
   '/',
   '/index.html',
+  '/fonts/cairo-arabic.woff2',
+  '/brand/google-g.png',
   '/favicon.ico',
   '/favicon.svg',
   '/apple-touch-icon.png',
@@ -91,7 +93,11 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     (async () => {
       const cache = await caches.open(CACHE_NAME);
-      const cached = await cache.match(request);
+      const assetPath = new URL(request.url).pathname;
+    // The fingerprinted build assets and these vendored files are identical across request headers.
+    const staticBytes = /^\/assets\/[^/]+-[\w-]+\.(?:css|js)$/.test(assetPath) ||
+      assetPath === '/fonts/cairo-arabic.woff2' || assetPath === '/brand/google-g.png';
+    const cached = await cache.match(request, staticBytes ? { ignoreVary: true } : undefined);
       const network = fetch(request)
         .then((res) => {
           if (res && res.ok) cache.put(request, res.clone());

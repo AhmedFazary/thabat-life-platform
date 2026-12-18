@@ -123,7 +123,7 @@ export default function SharedExpenseSheet({ open, initial, onClose, onSave, sho
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-label="مصروف من رسالة"
+        aria-label={type === 'income' ? 'دخل من رسالة' : 'مصروف من رسالة'}
         data-testid="shared-expense-sheet"
         className="flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-[28px] bg-card font-sans shadow-2xl outline-none sm:max-h-[88vh]"
       >
@@ -132,7 +132,7 @@ export default function SharedExpenseSheet({ open, initial, onClose, onSave, sho
             <X className="h-5 w-5" />
           </button>
           <div className="min-w-0 flex-1 text-right">
-            <h3 className="text-[17px] font-bold text-ink">مصروف من رسالة</h3>
+            <h3 className="text-[17px] font-bold text-ink">{type === 'income' ? 'دخل من رسالة' : 'مصروف من رسالة'}</h3>
             <p className="mt-0.5 text-[13px] text-ink-muted">
               {parsedOk ? 'دي القراءة اللي فهمتها — عدّل أي حاجة قبل الحفظ.' : 'مقدرتش أطلع المبلغ من الرسالة، اكتبه تحت.'}
             </p>
@@ -208,6 +208,7 @@ export default function SharedExpenseSheet({ open, initial, onClose, onSave, sho
               <div className="flex gap-2">
                 <button
                   type="button"
+                  aria-pressed={type === 'expense'}
                   onClick={() => setType('expense')}
                   className={`flex-1 rounded-2xl border px-3 py-3 text-[14px] font-bold transition ${type === 'expense' ? 'border-primary-600 bg-primary-600 text-white' : 'border-line bg-card text-ink'}`}
                 >
@@ -215,6 +216,7 @@ export default function SharedExpenseSheet({ open, initial, onClose, onSave, sho
                 </button>
                 <button
                   type="button"
+                  aria-pressed={type === 'income'}
                   onClick={() => setType('income')}
                   className={`flex-1 rounded-2xl border px-3 py-3 text-[14px] font-bold transition ${type === 'income' ? 'border-primary-600 bg-primary-600 text-white' : 'border-line bg-card text-ink'}`}
                 >

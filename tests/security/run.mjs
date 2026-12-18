@@ -246,21 +246,21 @@ async function main() {
     doc = await readDoc();
     check('own habit can be added', (doc.habits || []).some((h) => h.title.includes('عادة من عندي 88')));
 
-    // ── 7) البروفايل: تغيير كلمة السر بكلمة السر الحالية + تأكيد إيميل ──
+    // ── 7) البروفايل: تغيير كلمة المرور بكلمة المرور الحالية + تأكيد إيميل ──
     await page.getByRole('button', { name: 'النهاردة' }).first().click();
     await sleep(400);
     await page.getByRole('button', { name: 'الملف الشخصي', exact: true }).click();
-    await page.waitForSelector('input[placeholder="كلمة السر الحالية"]', { timeout: 10000 });
-    check('profile explains the email-confirmed password change', (await page.locator('text=كلمة السر ما بتتغيرش غير لما تفتح اللينك').count()) > 0);
-    const pwInput = page.getByPlaceholder('كلمة السر الحالية');
+    await page.waitForSelector('input[placeholder="كلمة المرور الحالية"]', { timeout: 10000 });
+    check('profile explains the email-confirmed password change', (await page.locator('text=لا تتغير كلمة المرور إلا بعد فتح الرابط').count()) > 0);
+    const pwInput = page.getByPlaceholder('كلمة المرور الحالية');
     await pwInput.fill('غلط-تماما');
     await page.getByRole('button', { name: 'أرسل التأكيد' }).click();
     await sleep(400);
-    check('wrong current password is rejected', (await page.locator('text=كلمة السر الحالية مش صح').count()) > 0);
+    check('wrong current password is rejected', (await page.locator('text=كلمة المرور الحالية غير صحيحة').count()) > 0);
     await pwInput.fill('Current#123');
     await page.getByRole('button', { name: 'أرسل التأكيد' }).click();
     await sleep(500);
-    check('correct current password sends the confirmation email', (await page.locator('text=بعتنالك رسالة تأكيد').count()) > 0);
+    check('correct current password sends the confirmation email', (await page.locator('text=أُرسلت رسالة تأكيد').count()) > 0);
     const calls = await readCalls();
     check('reauthenticate + reset email were both requested', calls.some((c) => c.kind === 'requestPasswordChange') && calls.some((c) => c.kind === 'passwordResetEmailSent'));
     check('no password is ever written into the profile data', !JSON.stringify(await readDoc()).includes('Current#123'));
@@ -275,23 +275,23 @@ async function main() {
     await page.waitForSelector('text=النقطة بتزيد من التمارين بس', { timeout: 10000 });
     check('brain score comes with an explanation line', (await page.locator('text=فاضل').count()) > 0);
 
-    // ── 9) تسجيل الخروج → شاشة الدخول: إظهار/إخفاء + نسيت كلمة السر ──
+    // ── 9) تسجيل الخروج → شاشة الدخول: إظهار/إخفاء + نسيت كلمة المرور ──
     // خروج بقى جوه قائمة الأدوات (⋯)
     await page.getByRole('button', { name: 'الأقسام والأدوات', exact: true }).click();
     await page.getByRole('button', { name: 'خروج', exact: true }).click();
-    await page.waitForSelector('text=سجل دخولك لحفظ ومزامنة بياناتك', { timeout: 10000 });
+    await page.waitForSelector('text=سجّل الدخول لحفظ بياناتك ومزامنتها', { timeout: 10000 });
     const pwField = page.locator('input[type="password"]').first();
     await pwField.fill('secret123');
     check('password starts hidden', (await page.locator('input[type="password"]').count()) > 0);
-    await page.locator('button[aria-label="إظهار كلمة السر"]').first().click();
+    await page.locator('button[aria-label="إظهار كلمة المرور"]').first().click();
     await sleep(150);
     const visiblePw = await page.locator('input[type="text"]').filter({ hasValue: 'secret123' }).count();
     check('show/hide toggle reveals the password', visiblePw > 0);
 
     await page.locator('input[type="email"]').first().fill('ahmed@masar.local');
-    await page.getByRole('button', { name: 'نسيت كلمة السر؟' }).click();
+    await page.getByRole('button', { name: 'نسيت كلمة المرور؟' }).click();
     await sleep(500);
-    check('forgot password shows the email-sent message', (await page.locator('text=فيها لينك تحدّد منه كلمة سر جديدة').count()) > 0);
+    check('forgot password shows the email-sent message', (await page.locator('text=تحتوي على رابط لإعادة تعيين كلمة المرور').count()) > 0);
     const resetCalls = await readCalls();
     check('forgot password requested a reset email (no password in it)', resetCalls.some((c) => c.kind === 'sendPasswordReset' && c.payload.email === 'ahmed@masar.local'));
     await page.screenshot({ path: `${SHOTS}/masar-auth-390.png`, fullPage: true });
@@ -306,7 +306,7 @@ async function main() {
     await sleep(2600);
     const loggedOut = await page.evaluate((k) => localStorage.getItem(k) === '1', LOGOUT_KEY);
     check('idle auto-logout signs the user out', loggedOut);
-    await page.waitForSelector('text=سجل دخولك لحفظ ومزامنة بياناتك', { timeout: 10000 });
+    await page.waitForSelector('text=سجّل الدخول لحفظ بياناتك ومزامنتها', { timeout: 10000 });
     await page.evaluate(() => localStorage.removeItem('masar_idle_ms'));
 
     // ── 10b) ملاحظة جديدة من التاب نفسه + صورة مع الملاحظة ──

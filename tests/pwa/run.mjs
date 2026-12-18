@@ -169,7 +169,7 @@ async function main() {
     });
     await sleep(200);
     await clickVisibleButton(page, 'الملف');
-    await page.waitForSelector('input[placeholder="كلمة السر الحالية"]', { timeout: 10000 });
+    await page.waitForSelector('input[placeholder="كلمة المرور الحالية"]', { timeout: 10000 });
     await sleep(300);
     const installButton = page.getByTestId('install-button');
     check('install button appears in the profile once the browser allows it', (await installButton.count()) > 0);
@@ -192,7 +192,7 @@ async function main() {
     await iosPage.goto(BASE, { waitUntil: 'domcontentloaded' });
     await waitForApp(iosPage);
     await clickVisibleButton(iosPage, 'الملف');
-    await iosPage.waitForSelector('input[placeholder="كلمة السر الحالية"]', { timeout: 10000 });
+    await iosPage.waitForSelector('input[placeholder="كلمة المرور الحالية"]', { timeout: 10000 });
     await sleep(300);
     check('iOS shows the two-step Safari instruction instead', (await iosPage.locator('text=إضافة إلى الشاشة الرئيسية').count()) > 0);
     await iosPage.screenshot({ path: `${SHOTS}/masar-pwa-ios-390.png`, fullPage: true });

@@ -127,7 +127,7 @@ export default function ProfileModal({
       );
     } catch (err) {
       if (err?.code === 'auth/requires-recent-login') {
-        setError('لتغيير البريد أو كلمة السر، سجّل خروجك وادخل تاني، وبعدين جرّب تاني.');
+        setError('لتغيير البريد الإلكتروني أو كلمة المرور، أعد تسجيل الدخول ثم حاول مرة أخرى.');
       } else {
         setError('تعذر تحديث بيانات الحساب. تأكد من صحة البيانات.');
       }
@@ -174,12 +174,13 @@ export default function ProfileModal({
           <div className="max-h-[calc(85vh-4rem)] overflow-y-auto px-5 pb-14 pt-4 sm:max-h-[calc(88vh-4rem)]" ref={scrollRef} data-testid="profile-scroll">
           <form onSubmit={saveProfile} className="space-y-4">
             <div className="flex items-center gap-4">
-              <label className="relative cursor-pointer">
+              <label htmlFor="profile-avatar-upload" className="relative cursor-pointer">
+                <span className="sr-only">صورة الملف الشخصي</span>
                 <Avatar src={avatar} name={session?.name} size={64} rounded="rounded-full" testId="profile-avatar" />
                 <span className="absolute -bottom-1 -left-1 rounded-full bg-ink p-1.5 text-white">
                   <Camera className="h-3 w-3" />
                 </span>
-                <input type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
+                <input id="profile-avatar-upload" name="avatar" type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
               </label>
               <div className="min-w-0 text-[13px] leading-relaxed text-ink-muted">
                 اضغط على الصورة لتغييرها.
@@ -191,7 +192,7 @@ export default function ProfileModal({
             <div>
               <label className={LABEL} htmlFor="profile-name">الاسم</label>
               <input
-                id="profile-name"
+                id="profile-name" name="name" autoComplete="name"
                 type="text"
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
@@ -202,7 +203,7 @@ export default function ProfileModal({
             <div>
               <label className={LABEL} htmlFor="profile-bio">نبذة عنك</label>
               <textarea
-                id="profile-bio"
+                id="profile-bio" name="bio"
                 rows={2}
                 value={editBio}
                 onChange={(e) => setEditBio(e.target.value)}
@@ -214,7 +215,7 @@ export default function ProfileModal({
             <div>
               <label className={LABEL} htmlFor="profile-email">البريد الإلكتروني</label>
               <input
-                id="profile-email"
+                id="profile-email" name="email" autoComplete="email"
                 type="email"
                 value={editEmail}
                 onChange={(e) => setEditEmail(e.target.value)}
@@ -234,24 +235,25 @@ export default function ProfileModal({
           <div>
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-primary-600" />
-              <h4 className={SECTION_TITLE}>كلمة السر</h4>
+              <h4 className={SECTION_TITLE}>كلمة المرور</h4>
             </div>
             <p className={SECTION_TEXT}>
-              اكتب كلمة السر الحالية، وهنبعت رسالة تأكيد على إيميلك. كلمة السر ما بتتغيرش غير لما تفتح اللينك اللي في الرسالة وتحدد الكلمة الجديدة.
+              أدخل كلمة المرور الحالية. سنرسل رابطًا إلى بريدك الإلكتروني، ولا تتغير كلمة المرور إلا بعد فتح الرابط وتعيين كلمة مرور جديدة.
             </p>
             <div className="relative mt-3">
-              <input
+              <label htmlFor="profile-current-password" className="sr-only">كلمة المرور الحالية</label>
+              <input id="profile-current-password" name="currentPassword"
                 type={showCurrent ? 'text' : 'password'}
                 value={currentPassword}
                 onChange={(e) => { setCurrentPassword(e.target.value); setPwNotice(''); }}
-                placeholder="كلمة السر الحالية"
+                placeholder="كلمة المرور الحالية"
                 autoComplete="current-password"
                 className={`${FIELD} pl-12`}
               />
               <button
                 type="button"
                 onClick={() => setShowCurrent((v) => !v)}
-                aria-label={showCurrent ? 'إخفاء كلمة السر' : 'إظهار كلمة السر'}
+                aria-label={showCurrent ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
                 className="hit absolute left-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-ink-muted transition hover:text-ink"
               >
                 {showCurrent ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -259,7 +261,7 @@ export default function ProfileModal({
             </div>
             {!currentPassword && (
               <p className="mt-2 text-[12px] text-ink-muted" data-testid="pw-hint">
-                اكتب كلمة السر الحالية الأول عشان زرار التأكيد يتفعّل.
+                أدخل كلمة المرور الحالية لتفعيل زر الإرسال.
               </p>
             )}
             <button
@@ -272,18 +274,18 @@ export default function ProfileModal({
                 try {
                   const sentTo = await requestPasswordChangeWithEmailConfirmation(currentPassword);
                   setCurrentPassword('');
-                  setPwNotice(`بعتنالك رسالة تأكيد على ${sentTo}. افتح اللينك وحدد كلمة السر الجديدة.`);
+                  setPwNotice(`أُرسلت رسالة تأكيد إلى ${sentTo}. افتح الرابط لتعيين كلمة مرور جديدة.`);
                   playSuccessSound();
                 } catch (err) {
                   const code = err?.code || '';
                   if (code === 'app/google-account') {
-                    setError('حسابك داخل بجوجل، فكلمة السر بتتغير من حساب جوجل نفسه.');
+                    setError('لتغيير كلمة المرور، انتقل إلى حساب Google الذي تستخدمه لتسجيل الدخول.');
                   } else if (code.includes('wrong-password') || code.includes('invalid-credential')) {
-                    setError('كلمة السر الحالية مش صح.');
+                    setError('كلمة المرور الحالية غير صحيحة.');
                   } else if (code.includes('too-many-requests')) {
-                    setError('محاولات كتير، استنى شوية وجرب تاني.');
+                    setError('توقّفت المحاولات مؤقتًا. حاول مرة أخرى بعد قليل.');
                   } else {
-                    setError('تعذر بدء تغيير كلمة السر. جرب تاني.');
+                    setError('تعذّر بدء تغيير كلمة المرور. حاول مرة أخرى.');
                   }
                 } finally {
                   setPwBusy(false);
@@ -291,7 +293,7 @@ export default function ProfileModal({
               }}
               className={`${SECONDARY} mt-3`}
             >
-              {pwBusy ? 'جاري الإرسال...' : 'أرسل التأكيد'}
+              {pwBusy ? 'جارٍ الإرسال…' : 'أرسل التأكيد'}
             </button>
             {pwNotice && (
               <p className="mt-3 text-[13px] leading-relaxed text-primary-700">{pwNotice}</p>

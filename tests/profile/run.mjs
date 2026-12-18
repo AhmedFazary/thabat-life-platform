@@ -173,7 +173,7 @@ async function main() {
 
     await page.screenshot({ path: `${SHOTS}/masar-profile-redesign-390.png`, fullPage: true });
 
-    // الشيت كامل: ننزل لآخره عشان قسم كلمة السر والتثبيت يبانوا
+    // الشيت كامل: ننزل لآخره عشان قسم كلمة المرور والتثبيت يبانوا
     await page.evaluate(() => {
       const event = new Event('beforeinstallprompt');
       event.prompt = async () => {};
@@ -309,7 +309,7 @@ async function main() {
     await sleep(300);
     await page.screenshot({ path: `${SHOTS}/masar-profile-password-disabled-390.png`, fullPage: true });
 
-    // زرار التأكيد وهو مقفول: لونه مقروء وفيه تنبيه إن كلمة السر بتفتحه
+    // زرار التأكيد وهو مقفول: لونه مقروء وفيه تنبيه إن كلمة المرور بتفتحه
     const disabledLook = await page.evaluate(() => {
       const btn = [...document.querySelectorAll('[data-testid="profile-sheet"] button')].find((b) => b.textContent.includes('أرسل التأكيد'));
       if (!btn) return null;
@@ -319,7 +319,7 @@ async function main() {
     const pwHint = await page.locator('[data-testid="pw-hint"]').count();
     check('the disabled confirm button stays readable', Boolean(disabledLook) && disabledLook.disabled && disabledLook.color === 'rgb(107, 102, 90)' && disabledLook.opacity === '1', JSON.stringify(disabledLook));
     check('a hint explains that the current password unlocks it', pwHint > 0);
-    await page.locator('input[placeholder="كلمة السر الحالية"]').fill('x');
+    await page.locator('input[placeholder="كلمة المرور الحالية"]').fill('x');
     await sleep(200);
     const enabledColor = await page.evaluate(() => {
       const btn = [...document.querySelectorAll('[data-testid="profile-sheet"] button')].find((b) => b.textContent.includes('أرسل التأكيد'));

@@ -82,16 +82,19 @@ export async function logoutFirebase() {
 }
 
 export async function loginWithGoogle() {
+  recordCall('loginWithGoogle', {});
   localStorage.removeItem(LOGOUT_KEY);
   return { user: TEST_USER };
 }
 
-export async function registerWithEmail() {
+export async function registerWithEmail(name, email) {
+  recordCall('registerWithEmail', { name, email });
   localStorage.removeItem(LOGOUT_KEY);
   return TEST_USER;
 }
 
-export async function loginWithEmail() {
+export async function loginWithEmail(email) {
+  recordCall('loginWithEmail', { email });
   localStorage.removeItem(LOGOUT_KEY);
   return TEST_USER;
 }

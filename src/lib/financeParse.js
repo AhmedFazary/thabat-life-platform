@@ -11,11 +11,12 @@
 
 const AR_DIGITS = { '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9' };
 
+const latinDigits = (input) => String(input || '')
+  .replace(/[٠-٩]/g, (d) => AR_DIGITS[d])
+  .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+
 export function normalizeDigits(input) {
-  return String(input || '')
-    .replace(/[٠-٩]/g, (d) => AR_DIGITS[d])
-    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
-    .replace(/[٬,\s](?=\d{3}\b)/g, '');
+  return latinDigits(input).replace(/[٬,\s](?=\d{3}\b)/g, '');
 }
 
 export const PAYMENT_METHODS = [
@@ -38,6 +39,17 @@ const METHOD_RULES = [
 
 const INCOME_RULES = /استلمت|استلم|وارد|وارد\s*لك|إيداع|ايداع|تم\s*إضافة|تم\s*اضافة|أضيف|اضيف|راتب|دخل|مكسب|ربحت|قبضت|credit|received|deposit|refund|استرداد|مرتجع/i;
 const EXPENSE_RULES = /دفعت|خصم|مدين|سداد|سددت|شراء|اشتريت|حولت|تحويل\s*إلى|transfer\s*to|paid|debit|سحب|سحبت|فاتورة|اشتراك|قسط/i;
+
+// Transaction wording about the amount takes priority over secondary terms such as wallet fees.
+function pickTransferType(raw) {
+  const text = latinDigits(raw).replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/\s+/g, ' ');
+  const received = /(?:^|[\s:،,.])(?:تم\s+)?(?:(?:ال)?استلام|استلمت|تلقيت)[\s:]+(?:(?:مبلغ|حوالة|تحويل|بقيمة|بقيمة مبلغ)\s+){0,3}\d/.exec(text);
+  const sent = /(?:^|[\s:،,.])(?:تم\s+)?(?:(?:ارسال|ارسلت|خصم|سحب|دفع|حولت)\s+(?:مبلغ\s+)?\d|تحويل[^.،,؛]{0,75}\s+من\s+(?:رقم\s+)?محفظتك)/.exec(text);
+  const explicitlyReceived = received && !/(?:لم|لن|عدم|الغاء)\s*$/.test(text.slice(0, received.index + 1));
+  if (explicitlyReceived && (!sent || received.index < sent.index)) return 'income';
+  if (sent) return 'expense';
+  return INCOME_RULES.test(raw) && !EXPENSE_RULES.test(raw) ? 'income' : 'expense';
+}
 
 function pickMethod(text) {
   for (const rule of METHOD_RULES) {
@@ -72,13 +84,7 @@ export function parseTransferMessage(text) {
   const amount = pickAmount(raw);
   if (!amount || amount <= 0) return { ok: false, reason: 'مفيش مبلغ واضح في النص' };
 
-  let type = 'expense';
-  const income = INCOME_RULES.test(raw);
-  const expense = EXPENSE_RULES.test(raw);
-  if (income && !expense) type = 'income';
-  else if (expense) type = 'expense';
-  else if (income) type = 'income';
-
+  const type = pickTransferType(raw);
   const method = pickMethod(raw);
   return {
     ok: true,
@@ -286,15 +292,16 @@ export function parseSharedMessage(text) {
   const raw = String(text || '').trim();
   const base = parseTransferMessage(raw);
   const amount = base.ok ? base.amount : pickAmount(raw);
+  const type = base.type || pickTransferType(raw);
   return {
     ok: Boolean(base.ok || (amount && amount > 0)),
     raw,
     amount: amount || null,
     currency: pickCurrency(raw),
-    type: base.type || (INCOME_RULES.test(raw) && !EXPENSE_RULES.test(raw) ? 'income' : 'expense'),
+    type,
     method: base.method || 'cash',
     merchant: pickMerchant(raw),
-    title: pickMerchant(raw) || base.title || (INCOME_RULES.test(raw) ? 'وارد' : 'مصروف'),
+    title: pickMerchant(raw) || base.title || (type === 'income' ? 'وارد' : 'مصروف'),
     date: pickDate(raw),
     reason: base.ok ? '' : base.reason || 'مفيش مبلغ واضح في النص',
   };

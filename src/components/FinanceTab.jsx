@@ -131,6 +131,7 @@ export default function FinanceTab({ ctx }) {
                       value={smsText}
                       onChange={(e) => { setSmsText(e.target.value); setPreview(null); }}
                       placeholder="مثال: تم خصم 250.00 ج.م من حسابك عبر إنستاباي — تحويل إلى أحمد"
+                      aria-label="نص رسالة التحويل"
                       className="w-full rounded-xl border border-line-strong px-4 py-2.5 text-sm"
                     />
                     <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -140,7 +141,7 @@ export default function FinanceTab({ ctx }) {
                   </div>
 
                   {preview && (
-                    <div className="rounded-xl border border-primary-200 bg-primary-50 p-3 space-y-2">
+                    <div data-testid="manual-transfer-preview" className="rounded-xl border border-primary-200 bg-primary-50 p-3 space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-primary-800">اللي فهمته</span>
                         <span className="text-lg font-extrabold text-primary-800">{preview.amount.toLocaleString('ar-EG-u-nu-latn')} ج.م</span>
@@ -153,13 +154,13 @@ export default function FinanceTab({ ctx }) {
                       />
                       <div className="flex flex-wrap items-center gap-1.5">
                         {[{ id: 'expense', label: 'مصروف' }, { id: 'income', label: 'دخل' }].map((t) => (
-                          <button key={t.id} type="button" onClick={() => setPreview({ ...preview, type: t.id })} className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${preview.type === t.id ? 'bg-primary-600 text-white' : 'bg-card text-ink-muted border border-line'}`}>{t.label}</button>
+                          <button key={t.id} type="button" aria-pressed={preview.type === t.id} onClick={() => setPreview({ ...preview, type: t.id })} className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${preview.type === t.id ? 'bg-primary-600 text-white' : 'bg-card text-ink-muted border border-line'}`}>{t.label}</button>
                         ))}
                         <span className="mx-1 h-4 w-px bg-primary-200" />
                         {PAYMENT_METHODS.map((m) => {
                           const Icon = METHOD_ICON[m.id] || Wallet;
                           return (
-                            <button key={m.id} type="button" onClick={() => setPreview({ ...preview, method: m.id })} className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold ${preview.method === m.id ? 'bg-ink text-white' : 'bg-card text-ink-muted border border-line'}`}>
+                            <button key={m.id} type="button" aria-pressed={preview.method === m.id} onClick={() => setPreview({ ...preview, method: m.id })} className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold ${preview.method === m.id ? 'bg-ink text-white' : 'bg-card text-ink-muted border border-line'}`}>
                               <Icon className="h-3 w-3" /> {m.label}
                             </button>
                           );
