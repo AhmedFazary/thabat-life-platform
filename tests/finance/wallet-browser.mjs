@@ -23,7 +23,7 @@ try {
   const preview=page.getByTestId('manual-transfer-preview');
   const saveLabel='سجّل الحركة';
   const baseline=await read();
-  for(const [message,type,amount] of [[incoming,'دخل',700],[outgoing,'مصروف',145]]) {
+  for(const [message,type,amount] of [[incoming,'دخل',700],[outgoing,'تحويل صادر',145]]) {
     await field.fill(message);
     await page.getByRole('button',{name:'اقرأ الرسالة'}).click();
     assert.equal(await preview.getByRole('button',{name:type,exact:true}).getAttribute('aria-pressed'),'true');
@@ -61,11 +61,12 @@ try {
   const sharedIn=await share(incoming,'دخل',700);
   await sharedIn.screenshot({path:`${shots}/masar-wallet-incoming-share.png`});
   await page.keyboard.press('Escape');await sharedIn.waitFor({state:'hidden'});
-  const sharedOut=await share(outgoing,'مصروف',145);
+  const sharedOut=await share(outgoing,'تحويل صادر',145);
   await sharedOut.getByTestId('shared-save').click();await sleep(850);
   const final=await read();
   assert.equal(final.length,baseline.length+2);
-  assert(final.some(tx=>tx.amount===145&&tx.currency==='EGP'&&tx.type==='expense'&&tx.method==='transfer'));
+  assert(final.some(tx=>tx.amount===145&&tx.currency==='EGP'&&tx.type==='transfer'&&tx.method==='transfer'));
+  assert(!final.some(tx=>tx.type==='expense'&&tx.amount===145),'outgoing transfer is not stored as an expense');
   assert.deepEqual(errors,[]);
   console.log('Manual paste and actual PWA share POST confirm incoming/outgoing, value and method; no write before explicit confirmation.');
 } finally {await browser?.close();server.kill();}

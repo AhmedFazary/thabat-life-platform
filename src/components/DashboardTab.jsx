@@ -64,9 +64,7 @@ export default function DashboardTab({ ctx }) {
       return (habitStreaks[b.id]?.count || 0) - (habitStreaks[a.id]?.count || 0);
     })
     .slice(0, 3);
-  const monthExpenses = (data.transactionsByMonth?.[selectedMonth] || [])
-    .filter((t) => t.type === 'expense')
-    .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+  const monthExpenses = financeSummary.expenses;
 
   return (
     <div className="space-y-4">

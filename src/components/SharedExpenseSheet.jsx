@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Receipt, X, Check } from 'lucide-react';
-import { PAYMENT_METHODS } from '../lib/financeParse';
+import { PAYMENT_METHODS, normalizeDigits } from '../lib/financeParse';
+import { TRANSACTION_TYPES, ledgerDate } from '../lib/financeLedger';
+import {dateKey} from '../lib/activity';
 
 const CATEGORIES = ['طعام', 'مواصلات', 'فواتير', 'تسوق', 'صحة', 'ترفيه', 'أخرى'];
 
@@ -12,7 +14,7 @@ const LABEL = 'mb-1.5 block text-[13px] font-medium text-ink-muted';
  * شيت «مصروف من رسالة»: بيتفتح لما تيجي رسالة من المشاركة في الموبايل،
  * وبيعرض اللي اتقرأ منها قبل الحفظ — مفيش حفظ من غير ما تشوفه وتأكّد.
  */
-export default function SharedExpenseSheet({ open, initial, onClose, onSave, showToast }) {
+export default function SharedExpenseSheet({ open, initial, onClose, onSave, showToast, mode = 'share' }) {
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState('EGP');
   const [title, setTitle] = useState('');
@@ -25,25 +27,28 @@ export default function SharedExpenseSheet({ open, initial, onClose, onSave, sho
   const [busy, setBusy] = useState(false);
   const cardRef = useRef(null);
   const restoreFocusRef = useRef(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const editing = mode === 'edit';
 
   useEffect(() => {
     if (!open || !initial) return;
     setAmount(initial.amount ? String(initial.amount) : '');
     setCurrency(initial.currency || 'EGP');
     setTitle(initial.title || initial.merchant || '');
-    setDate(initial.date || new Date().toISOString().slice(0, 10));
+    setDate(ledgerDate(initial.date) || (editing ? '' : dateKey()));
     setType(initial.type || 'expense');
     setMethod(initial.method || 'cash');
-    setCategory('أخرى');
+    setCategory(initial.category || (editing ? '' : 'أخرى'));
     setRaw(initial.raw || '');
     setParsedOk(Boolean(initial.ok));
-  }, [open, initial]);
+  }, [open, initial, editing]);
 
   useEffect(() => {
     if (!open) return undefined;
     restoreFocusRef.current = document.activeElement;
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') closeRef.current();
     };
     window.addEventListener('keydown', onKey);
     const id = setTimeout(() => cardRef.current?.focus(), 30);
@@ -53,7 +58,7 @@ export default function SharedExpenseSheet({ open, initial, onClose, onSave, sho
       const back = restoreFocusRef.current;
       if (back && typeof back.focus === 'function') back.focus();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   // التواريخ والأرقام جوه نص الرسالة ماتتقطعش على سطرين
   const renderRaw = (text) =>
@@ -90,14 +95,16 @@ export default function SharedExpenseSheet({ open, initial, onClose, onSave, sho
   if (!open) return null;
 
   const save = () => {
-    const value = Number(String(amount).replace(/[^\d.]/g, ''));
-    if (!value || value <= 0) {
+    const decimal = normalizeDigits(amount).replace(/٫/g,'.').trim();
+    const value = /^\d+(?:\.\d{1,2})?$/.test(decimal) ? Number(decimal) : 0;
+    if (!Number.isFinite(value) || value <= 0) {
       showToast?.('اكتب المبلغ الأول');
       return;
     }
+    if (!ledgerDate(date)) { showToast?.('اختار تاريخ صحيح للحركة'); return; }
     setBusy(true);
     onSave({
-      title: title.trim() || (type === 'income' ? 'وارد' : 'مصروف'),
+      title: title.trim() || TRANSACTION_TYPES.find(item=>item.id===type)?.label || 'حركة',
       amount: value,
       currency,
       type,
@@ -109,6 +116,8 @@ export default function SharedExpenseSheet({ open, initial, onClose, onSave, sho
     });
     setBusy(false);
   };
+
+  const heading = editing ? 'تعديل الحركة' : type === 'income' ? 'دخل من رسالة' : type === 'transfer' ? 'تحويل صادر من رسالة' : 'مصروف من رسالة';
 
   return (
     <div
@@ -123,7 +132,7 @@ export default function SharedExpenseSheet({ open, initial, onClose, onSave, sho
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-label={type === 'income' ? 'دخل من رسالة' : 'مصروف من رسالة'}
+        aria-label={heading}
         data-testid="shared-expense-sheet"
         className="flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-[28px] bg-card font-sans shadow-2xl outline-none sm:max-h-[88vh]"
       >
@@ -132,16 +141,16 @@ export default function SharedExpenseSheet({ open, initial, onClose, onSave, sho
             <X className="h-5 w-5" />
           </button>
           <div className="min-w-0 flex-1 text-right">
-            <h3 className="text-[17px] font-bold text-ink">{type === 'income' ? 'دخل من رسالة' : 'مصروف من رسالة'}</h3>
+            <h3 className="text-[17px] font-bold text-ink">{heading}</h3>
             <p className="mt-0.5 text-[13px] text-ink-muted">
-              {parsedOk ? 'دي القراءة اللي فهمتها — عدّل أي حاجة قبل الحفظ.' : 'مقدرتش أطلع المبلغ من الرسالة، اكتبه تحت.'}
+              {editing ? 'التعديل بيحفظ نفس الحركة ويحدّث أرقام الشهر.' : parsedOk ? 'راجع بيانات الرسالة قبل الحفظ.' : 'مقدرتش أطلع المبلغ من الرسالة، اكتبه تحت.'}
             </p>
           </div>
         </div>
 
         <div className="relative">
           <div className="max-h-[calc(85vh-4rem)] overflow-y-auto px-5 pb-14 pt-3 sm:max-h-[calc(88vh-4rem)]" ref={scrollRef} data-testid="share-scroll">
-          <div className="rounded-2xl border border-line bg-sand-50 p-3">
+          {!editing && <div className="rounded-2xl border border-line bg-sand-50 p-3">
             <div className="flex items-center gap-2 text-[12px] font-bold text-ink-muted">
               <Receipt className="h-3.5 w-3.5" />
               نص الرسالة
@@ -149,7 +158,7 @@ export default function SharedExpenseSheet({ open, initial, onClose, onSave, sho
             <p className="mt-1 whitespace-pre-wrap break-words text-[12px] leading-relaxed text-ink" data-testid="shared-raw">
               {raw ? renderRaw(raw) : '—'}
             </p>
-          </div>
+          </div>}
 
           <div className="mt-4 grid grid-cols-2 gap-3">
             <div>
@@ -191,6 +200,8 @@ export default function SharedExpenseSheet({ open, initial, onClose, onSave, sho
             <div>
               <label className={LABEL} htmlFor="shared-category">التصنيف</label>
               <select id="shared-category" data-testid="shared-category" value={category} onChange={(e) => setCategory(e.target.value)} className={FIELD}>
+                {editing && <option value="">بدون تصنيف</option>}
+                {category && !CATEGORIES.includes(category) && <option value={category}>{category}</option>}
                 {CATEGORIES.map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
@@ -202,34 +213,17 @@ export default function SharedExpenseSheet({ open, initial, onClose, onSave, sho
             </div>
           </div>
 
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <div>
-              <label className={LABEL}>النوع</label>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  aria-pressed={type === 'expense'}
-                  onClick={() => setType('expense')}
-                  className={`flex-1 rounded-2xl border px-3 py-3 text-[14px] font-bold transition ${type === 'expense' ? 'border-primary-600 bg-primary-600 text-white' : 'border-line bg-card text-ink'}`}
-                >
-                  مصروف
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={type === 'income'}
-                  onClick={() => setType('income')}
-                  className={`flex-1 rounded-2xl border px-3 py-3 text-[14px] font-bold transition ${type === 'income' ? 'border-primary-600 bg-primary-600 text-white' : 'border-line bg-card text-ink'}`}
-                >
-                  دخل
-                </button>
-              </div>
+          <div className="mt-3">
+            <div id="shared-type-label" className={LABEL}>نوع الحركة</div>
+            <div role="group" aria-labelledby="shared-type-label" className="flex flex-wrap gap-2">
+              {TRANSACTION_TYPES.filter(item => editing || item.id !== 'saving').map(({id,label})=>(
+                <button key={id} type="button" aria-pressed={type===id} onClick={()=>setType(id)} className={`min-h-11 flex-1 whitespace-nowrap rounded-2xl border px-3 py-2 text-sm font-bold ${type===id?'border-primary-600 bg-primary-600 text-white':'border-line bg-card text-ink'}`}>{label}</button>
+              ))}
             </div>
-            <div>
+            <div className="mt-3">
               <label className={LABEL} htmlFor="shared-method">طريقة الدفع</label>
               <select id="shared-method" data-testid="shared-method" value={method} onChange={(e) => setMethod(e.target.value)} className={FIELD}>
-                {PAYMENT_METHODS.map((m) => (
-                  <option key={m.id} value={m.id}>{m.label}</option>
-                ))}
+                {PAYMENT_METHODS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
               </select>
             </div>
           </div>
@@ -242,7 +236,7 @@ export default function SharedExpenseSheet({ open, initial, onClose, onSave, sho
             className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-primary-600 py-3 text-[15px] font-bold text-white transition disabled:opacity-50"
           >
             <Check className="h-4 w-4" />
-            سجّل الحركة
+            {editing ? 'احفظ التعديل' : 'سجّل الحركة'}
           </button>
           </div>
           {scrollable && (

@@ -1,5 +1,7 @@
 export const WEEK_TARGET = 1000;
 export const MONTH_FREEZE_LIMIT = 2;
+export const DAY_CLOSE_HOUR = 20;
+export const LIGHT_TARGET_MAX = 3;
 export const DAY_IDS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 export const dateKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 export const dateFromKey = (key) => { const [y,m,d] = key.split('-').map(Number); return new Date(y,m-1,d,12); };
@@ -36,6 +38,34 @@ export function streak(data,today,id) {
     else break;
   }
   return {count,frozen};
+}
+
+export const canCloseDay = (now = new Date()) => now.getHours() >= DAY_CLOSE_HOUR;
+export const closeOpensAt = (now = new Date()) => { const d = new Date(now); d.setHours(DAY_CLOSE_HOUR,0,0,0); return d; };
+export function minutesUntilClose(now = new Date()) {
+  if (canCloseDay(now)) return 0;
+  return Math.max(0, Math.round((closeOpensAt(now) - now) / 60000));
+}
+
+/**
+ * هدف «يوم خفيف»: لحد 3 عادات — اللي لسه معمولش النهارده الأول،
+ * وأضعفهم في آخر 7 أيام قبل الأقوى، وبعدها ترتيب العادات نفسه.
+ * النتيجة ثابتة لأن الأيديه بتتخزن مع اليوم.
+ */
+export function lightTargets(data, key) {
+  const days = Array.from({length:7},(_,i)=>shiftDay(key,-i));
+  const rank = (habit,index) => ({id:habit.id,index,doneToday:habitDoneOn(data,habit.id,key)?1:0,week:days.filter((day)=>habitDoneOn(data,habit.id,day)).length});
+  return data.habits.map(rank)
+    .sort((a,b)=>a.doneToday-b.doneToday||a.week-b.week||a.index-b.index)
+    .slice(0,LIGHT_TARGET_MAX)
+    .map((item)=>item.id);
+}
+
+export function lightPlan(data, key) {
+  const day = activity(data, key);
+  const ids = (day.lightTargetIds || []).filter((id)=>data.habits.some((habit)=>habit.id===id));
+  const done = ids.filter((id)=>habitDoneOn(data,id,key));
+  return {ids, done, complete: ids.length>0 && done.length===ids.length};
 }
 
 export const monthFreezes = (data,month) => Object.entries(data.activityDays || {}).filter(([key,day])=>key.startsWith(`${month}-`) && day.freeze).map(([key])=>key).sort();

@@ -29,10 +29,11 @@ import AuthScreen from './components/AuthScreen';
 import ProfileModal from './components/ProfileModal';
 import SharedExpenseSheet from './components/SharedExpenseSheet';
 import { parseSharedMessage } from './lib/financeParse';
+import { summaryForMonth, financeChartRows, changeTransaction, ledgerDate } from './lib/financeLedger';
 import DashboardTab from './components/DashboardTab';
 import FlipClock from './components/FlipClock';
 import Avatar from './components/Avatar';
-import { activity, dateKey, keyForWeekDay, habitDoneOn, changeHabit, scoreTask, writeActivity, streak, freezeAvailable, shiftDay, habitRate } from './lib/activity';
+import { activity, dateKey, keyForWeekDay, habitDoneOn, changeHabit, scoreTask, writeActivity, streak, freezeAvailable, shiftDay, habitRate, canCloseDay, lightTargets } from './lib/activity';
 import FirstRunSetup from './components/FirstRunSetup';
 const HabitsTab = React.lazy(() => import('./components/HabitsTab'));
 const BadHabitsTab = React.lazy(() => import('./components/BadHabitsTab'));
@@ -484,14 +485,20 @@ export default function App() {
 
   const updateDayMode = (mode, habitId) => {
     const today = dateKey();
-    if (mode === 'light' && !data.habits.some((habit) => habit.id === habitId)) return;
-    if (mode === 'light' && !habitDoneOn(data, habitId, today)) playSuccessSound();
-    setData((prev) => {
-      const next = mode === 'light' && !habitDoneOn(prev, habitId, today) ? changeHabit(prev, habitId, today, today) : prev;
-      const priorLog = next.calendarLogs?.[today] || {};
-      const recorded = mode === 'open' ? next : {...next,calendarLogs:{...next.calendarLogs,[today]:{...priorLog,completedHabitIds:priorLog.completedHabitIds || [],habitTotal:priorLog.habitTotal ?? next.habits.length,trackedHabitIds:priorLog.trackedHabitIds ?? next.habits.map((habit)=>habit.id)}}};
-      return writeActivity(recorded, today, { mode });
-    });
+    // تقفيل اليوم بيتفتح 8 مساءً بس. «يوم خفيف» متاح في أي وقت.
+    if (mode === 'closed' && !canCloseDay()) return;
+    if (mode === 'light') {
+      const chosen = habitId && data.habits.some((habit) => habit.id === habitId) ? [habitId] : lightTargets(data, today);
+      if (!chosen.length) return;
+      setData((prev) => writeActivity(prev, today, {mode:'light', lightTargetIds:chosen}));
+      return;
+    }
+    if (mode === 'closed') {
+      const wasLight = activity(data, today).mode === 'light';
+      setData((prev) => writeActivity(prev, today, {mode:'closed', closedAsLight:wasLight}));
+      return;
+    }
+    setData((prev) => writeActivity(prev, today, {mode:'open', closedAsLight:false}));
   };
   const freezeYesterday = () => {
     const today = dateKey();
@@ -876,21 +883,17 @@ export default function App() {
     () => data.transactionsByMonth?.[selectedMonth] || [],
     [data.transactionsByMonth, selectedMonth]
   );
-  const financeSummary = useMemo(() => {
-    const income = monthTransactions.filter((t) => t.type === 'income').reduce((a, b) => a + b.amount, 0);
-    const expenses = monthTransactions.filter((t) => t.type === 'expense').reduce((a, b) => a + b.amount, 0);
-    const saving = monthTransactions.filter((t) => t.type === 'saving').reduce((a, b) => a + b.amount, 0);
-    return { income, expenses, saving, balance: income - expenses - saving };
-  }, [monthTransactions]);
+  const financeSummary = useMemo(() => summaryForMonth(monthTransactions), [monthTransactions]);
+  const financePieData = useMemo(() => financeChartRows(financeSummary), [financeSummary]);
 
-  const financePieData = useMemo(() => {
-    const items = [
-      { name: 'المصاريف', value: financeSummary.expenses, color: '#A64B3A' },
-      { name: 'الادخار', value: financeSummary.saving, color: '#B08968' },
-      { name: 'المتبقي', value: Math.max(0, financeSummary.balance), color: '#6E8E71' },
-    ].filter((x) => x.value > 0);
-    return items.length ? items : [{ name: 'لا توجد بيانات', value: 1, color: '#D9D0BE' }];
-  }, [financeSummary]);
+  const editSavedTransaction = (originalMonth, id, patch) => {
+    const date = ledgerDate(patch.date);
+    const next = changeTransaction(data.transactionsByMonth, originalMonth, id, patch);
+    if (!next || next === data.transactionsByMonth) { showToast('تعذّر تعديل الحركة. راجع تاريخها ومبلغها.'); return false; }
+    setData((prev) => ({...prev,transactionsByMonth:changeTransaction(prev.transactionsByMonth, originalMonth,id,patch)}));
+    showToast(date.slice(0,7)===originalMonth?'تم حفظ تعديل الحركة':`تم حفظ الحركة في شهر ${date.slice(0,7)}`);
+    return true;
+  };
 
   const addTransactionToMonth = (title, amount, type, source = 'يدوي', method = 'cash') => {
     const tx = {
@@ -899,7 +902,7 @@ export default function App() {
       amount: Number(amount),
       type,
       method,
-      date: new Date().toLocaleDateString('ar-EG'),
+      date: dateKey(),
       source,
     };
     setData((prev) => ({
@@ -936,7 +939,7 @@ export default function App() {
   const handleAddTransaction = (e) => {
     e.preventDefault();
     if (!newTxTitle.trim() || !newTxAmount || Number(newTxAmount) <= 0) return;
-    addTransactionToMonth(newTxTitle.trim(), newTxAmount, newTxType, 'يدوي');
+    addTransactionToMonth(newTxTitle.trim(), newTxAmount, newTxType, 'يدوي', newTxType === 'transfer' ? 'transfer' : 'cash');
     setNewTxTitle('');
     setNewTxAmount('');
     playSuccessSound();
@@ -1431,7 +1434,7 @@ export default function App() {
 
   const ctx = {
     session, data, setData, setActiveTab, showToast, playSuccessSound, openProfileModal: () => setProfileModalOpen(true),
-    statsPeriod, setStatsPeriod, todayKey, habitStreaks, overallStreak, updateDayMode, freezeYesterday, undoFreeze, dataLoaded,
+    statsPeriod, setStatsPeriod, todayKey, habitStreaks, overallStreak, updateDayMode, freezeYesterday, undoFreeze, dataLoaded, markHabitOn: toggleDatedHabit,
     dataLoading: !dataLoaded && showSkeleton, hasCachedData: cachePainted,
     selectedDay, setSelectedDay, todayHabitsDone, habitsPercent, prayersDoneCount, prayersPercent,
     dailyTip, weeklyChartData, todayDayId,
@@ -1465,7 +1468,7 @@ export default function App() {
     financeSummary, smsText, setSmsText, handleParseBankSms,
     newTxTitle, setNewTxTitle, newTxAmount, setNewTxAmount, newTxType, setNewTxType,
     addTransactionToMonth, importTransactions,
-    handleAddTransaction, monthTransactions, deleteTransaction, financePieData,
+    handleAddTransaction, monthTransactions, deleteTransaction, editSavedTransaction, financePieData,
     exportBackup, handleImport,
   };
 

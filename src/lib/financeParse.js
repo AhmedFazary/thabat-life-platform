@@ -44,9 +44,12 @@ const EXPENSE_RULES = /دفعت|خصم|مدين|سداد|سددت|شراء|اش�
 function pickTransferType(raw) {
   const text = latinDigits(raw).replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/\s+/g, ' ');
   const received = /(?:^|[\s:،,.])(?:تم\s+)?(?:(?:ال)?استلام|استلمت|تلقيت)[\s:]+(?:(?:مبلغ|حوالة|تحويل|بقيمة|بقيمة مبلغ)\s+){0,3}\d/.exec(text);
+  const explicitTransfer = /(?:^|[\s:،,.])(?:(?:تم\s+)?ال?تحويل\s+(?:(?:مبلغ|بقيمة)\s+){0,2}\d|تم\s+تحويل\s+(?:(?:مبلغ|بقيمة)\s+){0,2}\d|(?:تم\s+)?(?:ارسال|ارسلت|حولت)[^.،,؛]{0,65}\s+من\s+(?:رقم\s+)?محفظتك|transfer(?:red)?\s+(?:of\s+)?(?:[A-Z]{3}\s*)?(?:to|out)?\s*\d)/i.exec(text);
   const sent = /(?:^|[\s:،,.])(?:تم\s+)?(?:(?:ارسال|ارسلت|خصم|سحب|دفع|حولت)\s+(?:مبلغ\s+)?\d|تحويل[^.،,؛]{0,75}\s+من\s+(?:رقم\s+)?محفظتك)/.exec(text);
   const explicitlyReceived = received && !/(?:لم|لن|عدم|الغاء)\s*$/.test(text.slice(0, received.index + 1));
-  if (explicitlyReceived && (!sent || received.index < sent.index)) return 'income';
+  const explicitlyMoved = explicitTransfer && !/(?:لم|لن|عدم|الغاء)\s*$/.test(text.slice(0, explicitTransfer.index + 1));
+  if (explicitlyReceived && (!sent || received.index < sent.index) && (!explicitlyMoved || received.index < explicitTransfer.index)) return 'income';
+  if (explicitlyMoved && (!sent || explicitTransfer.index <= sent.index)) return 'transfer';
   if (sent) return 'expense';
   return INCOME_RULES.test(raw) && !EXPENSE_RULES.test(raw) ? 'income' : 'expense';
 }
@@ -85,13 +88,13 @@ export function parseTransferMessage(text) {
   if (!amount || amount <= 0) return { ok: false, reason: 'مفيش مبلغ واضح في النص' };
 
   const type = pickTransferType(raw);
-  const method = pickMethod(raw);
+  const method = type === 'transfer' ? 'transfer' : pickMethod(raw);
   return {
     ok: true,
     amount,
     type,
     method,
-    title: pickTitle(raw, type === 'income' ? 'وارد' : 'مصروف'),
+    title: pickTitle(raw, type === 'income' ? 'وارد' : type === 'transfer' ? 'تحويل صادر' : 'مصروف'),
   };
 }
 
@@ -299,9 +302,9 @@ export function parseSharedMessage(text) {
     amount: amount || null,
     currency: pickCurrency(raw),
     type,
-    method: base.method || 'cash',
+    method: base.method || (type === 'transfer' ? 'transfer' : 'cash'),
     merchant: pickMerchant(raw),
-    title: pickMerchant(raw) || base.title || (type === 'income' ? 'وارد' : 'مصروف'),
+    title: pickMerchant(raw) || base.title || (type === 'income' ? 'وارد' : type === 'transfer' ? 'تحويل صادر' : 'مصروف'),
     date: pickDate(raw),
     reason: base.ok ? '' : base.reason || 'مفيش مبلغ واضح في النص',
   };

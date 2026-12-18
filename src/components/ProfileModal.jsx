@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, Eye, EyeOff, ShieldCheck, Smartphone, Share, X } from 'lucide-react';
+import { Bell, Camera, CalendarPlus, Eye, EyeOff, ShieldCheck, Smartphone, Share, X } from 'lucide-react';
 import { updateUserAccount, requestPasswordChangeWithEmailConfirmation } from '../firebase';
 import { subscribeInstallState, promptInstall, isIOS } from '../lib/pwa';
 import { AVATAR, shrinkImage, canAddImage, formatBytes } from '../lib/images';
+import { downloadReminderIcs, pushKey, supportsPush, REMINDER_HOUR } from '../lib/reminder';
 import Avatar from './Avatar';
 
 // ستايل واحد لكل الحقول في الشاشة: نفس الخط، نفس الحواف، نفس المسافات
@@ -300,6 +301,37 @@ export default function ProfileModal({
             )}
           </div>
 
+
+
+          <div className="my-6 h-px bg-sand-100" />
+          <div data-testid="reminder-card">
+            <div className="flex items-center gap-2">
+              <Bell className="h-4 w-4 text-primary-600" />
+              <h4 className={SECTION_TITLE}>تذكير يومي</h4>
+            </div>
+            <p className={SECTION_TEXT}>
+              تذكير الساعة {REMINDER_HOUR - 12} مساءً إنك تفتح مَسار وتسجّل يومك.
+            </p>
+            <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-line bg-sand-50 px-3 py-2.5">
+              <div className="min-w-0">
+                <div className="text-[13px] font-bold text-ink">تنبيه والتطبيق مقفول</div>
+                <div className="text-[11px] leading-relaxed text-ink-muted">{pushKey() ? 'مفتاح FCM متسجّل' : 'محتاج مفتاح FCM من Firebase'}</div>
+              </div>
+              <button type="button" role="switch" aria-checked="false" disabled={!pushKey() || !supportsPush()} aria-describedby="reminder-push-note" data-testid="reminder-push-toggle" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line-strong bg-card px-3 text-xs font-bold text-ink-muted disabled:opacity-60">
+                <span className="h-4 w-7 rounded-full bg-sand-100"><span className="block h-4 w-4 rounded-full bg-ink-muted/40" /></span>
+                مقفول
+              </button>
+            </div>
+            <p id="reminder-push-note" className={SECTION_TEXT}>
+              التنبيه والتطبيق مقفول بيحتاج Push. الخطوة اللي عليك في Firebase: Project settings ← Cloud Messaging ← Web Push certificates ← Generate key pair، وبعدها المفتاح يتسجّل في إعدادات البناء باسم VITE_FCM_VAPID_KEY. الجدولة نفسها محتاجة Cloud Function على السيرفر، وده مش متعمل.
+            </p>
+            <button type="button" data-testid="reminder-ics" onClick={() => { downloadReminderIcs(); playSuccessSound?.(); }} className={`${SECONDARY} mt-3`}>
+              <span className="inline-flex items-center justify-center gap-2"><CalendarPlus className="h-4 w-4" />أضف تذكير {REMINDER_HOUR - 12} مساءً للتقويم</span>
+            </button>
+            <p className={SECTION_TEXT}>
+              دي الطريقة اللي بتشتغل والتطبيق مقفول: التقويم بينبّهك بنفسه، من غير نت ومن غير أي مفتاح.
+            </p>
+          </div>
 
           {showInstall && (
             <>

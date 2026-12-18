@@ -1,6 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {CalendarCheck, CheckCircle2, Shield, Snowflake, Star, ArrowLeft, Moon, Check, ChevronLeft, ChevronRight} from 'lucide-react';
-import {activity, earned, freezeAvailable, habitDoneOn, habitRate, weekKeys, shiftDay, dateFromKey, dateKey, WEEK_TARGET, monthFreezes, MONTH_FREEZE_LIMIT} from '../lib/activity';
+import {activity, earned, freezeAvailable, habitDoneOn, habitRate, weekKeys, shiftDay, dateFromKey, dateKey, WEEK_TARGET, monthFreezes, MONTH_FREEZE_LIMIT, canCloseDay, minutesUntilClose, lightPlan} from '../lib/activity';
 
 const number=(n)=>n.toLocaleString('en-US');
 const percent=(done,total)=>total?Math.min(100,Math.round(done*100/total)):0;
@@ -8,8 +8,9 @@ const primary='min-h-11 rounded-xl bg-primary-600 px-3 py-2 text-sm font-bold te
 const soft='min-h-11 rounded-xl border border-line-strong bg-sand-50 px-3 py-2 text-sm font-bold text-ink disabled:opacity-50';
 
 export function DayCard({ctx}) {
-  const {data,todayKey,todayHabitsDone,prayersDoneCount,updateDayMode,freezeYesterday,undoFreeze,overallStreak,dataLoaded,setActiveTab}=ctx;
-  const [pickerDay,setPickerDay]=useState(null);
+  const {data,todayKey,todayHabitsDone,prayersDoneCount,updateDayMode,freezeYesterday,undoFreeze,overallStreak,dataLoaded,setActiveTab,markHabitOn}=ctx;
+  const [now,setNow]=useState(()=>new Date());
+  useEffect(()=>{const id=setInterval(()=>setNow(new Date()),30000);return ()=>clearInterval(id);},[]);
   const day=activity(data,todayKey);
   const month=todayKey.slice(0,7);
   const missedMonth=shiftDay(todayKey,-1).slice(0,7);
@@ -17,18 +18,43 @@ export function DayCard({ctx}) {
   const undoKeys=missedMonth===month?freezes:[...monthFreezes(data,missedMonth),...freezes];
   const canFreeze=freezeAvailable(data,todayKey);
   const light=day.mode==='light';
-  const closed=light||day.mode==='closed';
+  const closed=day.mode==='closed';
+  const closable=canCloseDay(now);
+  const plan=lightPlan(data,todayKey);
+  const wait=minutesUntilClose(now);
+  const waitHours=Math.floor(wait/60), waitMinutes=wait%60;
+  const hoursText=waitHours===1?'ساعة':waitHours===2?'ساعتين':`${waitHours} ساعات`;
+  const waitText=waitHours&&waitMinutes?`${hoursText} و${waitMinutes} دقيقة`:waitHours?hoursText:`${waitMinutes} دقيقة`;
   const tasks=[...data.workTasks.filter((t)=>t.due===todayKey).map((t)=>t.status==='done'),...(data.calendarLogs?.[todayKey]?.tasks||[]).map((t)=>t.done)];
   const columns=[['عادات',todayHabitsDone,data.habits.length],['صلوات',Math.min(5,prayersDoneCount),5],['مهام',tasks.filter(Boolean).length,tasks.length]];
+  const subtitle=closed?(day.closedAsLight?'اليوم اتقفل كيوم خفيف':'اليوم اتقفل، ولو عدّلت إنجاز نقاطه بتتحدّث')
+    :light?'يوم خفيف: هدف النهاردة صغير ومحدد تحت'
+    :'راجع اللي عملته قبل ما تقفل اليوم';
   return <section aria-label="تقفيل اليوم" className="space-y-3 rounded-2xl border border-primary-200 bg-card p-4 shadow-sm">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <div className="flex items-start gap-2"><CalendarCheck className="mt-0.5 h-5 w-5 text-primary-700"/><div><h2 className="text-sm font-extrabold text-ink">تقفيل اليوم</h2><p className="mt-1 text-xs text-ink-muted">{light?'يوم خفيف، خطوة واحدة كفاية':closed?'اليوم اتقفل، ولو عدّلت إنجاز نقاطه بتتحدّث':'راجع اللي عملته قبل ما تقفل اليوم'}</p></div></div>
+      <div className="flex items-start gap-2"><CalendarCheck className="mt-0.5 h-5 w-5 text-primary-700"/><div><h2 className="text-sm font-extrabold text-ink">تقفيل اليوم</h2><p className="mt-1 text-xs text-ink-muted">{subtitle}</p></div></div>
       <button type="button" onClick={()=>setActiveTab('stats')} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary-50 px-2.5 text-xs font-bold text-primary-800" aria-label="نقاط النهاردة، افتح إنجازي"><Star size={14}/>{earned(day)} نقطة <ArrowLeft size={13}/></button>
     </div>
     <div className="grid grid-cols-3 gap-3">{columns.map(([name,done,total])=><div key={name}><div className="flex flex-wrap justify-between gap-1 text-[11px] font-bold text-ink"><span>{name}</span><bdi>{total?`${done}/${total}`:'—'}</bdi></div><div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-sand-100"><div className="h-full rounded-full bg-primary-600" style={{width:`${percent(done,total)}%`}}/></div></div>)}</div>
-    {closed?<div className="flex items-center justify-between gap-3"><p className="flex items-center gap-1.5 text-xs font-bold text-primary-800" role="status"><CheckCircle2 size={16}/>{light?'اتقفل كيوم خفيف':'اليوم اتقفل'}</p><button type="button" disabled={!dataLoaded} className={soft} onClick={()=>updateDayMode('open')}>افتح اليوم تاني</button></div>:
-      <><div className="grid grid-cols-2 gap-2"><button type="button" disabled={!dataLoaded} className={primary} onClick={()=>{setPickerDay(null);updateDayMode('closed');}}>اقفل اليوم</button><button type="button" disabled={!dataLoaded} aria-expanded={pickerDay===todayKey} className={soft} onClick={()=>setPickerDay(pickerDay===todayKey?null:todayKey)}><span className="inline-flex items-center gap-1.5"><Moon size={15}/>يوم خفيف</span></button></div>
-      {pickerDay===todayKey&&<div className="space-y-2 rounded-xl border border-line bg-sand-50 p-3"><p className="text-xs text-ink">اختار عادة عملتها النهارده. اختيارها هيعلّمها ويقفل اليوم.</p>{data.habits.length?<div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{data.habits.map((habit)=><button key={habit.id} type="button" disabled={!dataLoaded} className={`${soft} text-right`} onClick={()=>{updateDayMode('light',habit.id);setPickerDay(null);}}>{habit.title}{habitDoneOn(data,habit.id,todayKey)?' ✓':''}</button>)}</div>:<button type="button" className={soft} onClick={()=>setActiveTab('habits')}>ضيف عادة الأول</button>}</div>}</>}
+
+    {light&&!closed&&<div data-testid="light-target" className="rounded-xl border border-line bg-sand-50 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-bold text-ink"><span>هدف اليوم الخفيف</span><span data-testid="light-progress"><bdi>{plan.done.length}/{plan.ids.length}</bdi></span></div>
+      <ul className="mt-2 space-y-1.5">{plan.ids.map((id)=>{const habit=data.habits.find((h)=>h.id===id);if(!habit) return null;const done=habitDoneOn(data,id,todayKey);return <li key={id}>
+        <button type="button" disabled={!dataLoaded} aria-pressed={done} onClick={()=>markHabitOn(id,todayKey)} className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-right text-[13px] font-bold transition ${done?'border-primary-600 bg-primary-50 text-primary-800':'border-line bg-card text-ink'}`}>
+          <span className={done?'line-through decoration-primary-600/60':''}>{habit.title}</span><span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border ${done?'border-primary-600 bg-primary-600 text-white':'border-line-strong text-transparent'}`}><Check size={12}/></span>
+        </button></li>;})}</ul>
+      <p className="mt-2 text-[11px] leading-relaxed text-ink-muted">{plan.complete?'الهدف خلص ✓ اليوم بيتحسب في السلسلة زي أي يوم فيه إنجاز.':'اختار من العادات دي اللي عملته النهارده. اليوم بيتحسب لما الهدف يخلص.'}</p>
+    </div>}
+
+    {closed?<div className="flex items-center justify-between gap-3"><p className="flex items-center gap-1.5 text-xs font-bold text-primary-800" role="status"><CheckCircle2 size={16}/>{day.closedAsLight?'اتقفل كيوم خفيف':'اليوم اتقفل'}</p><button type="button" disabled={!dataLoaded} className={soft} onClick={()=>updateDayMode('open')}>افتح اليوم تاني</button></div>:
+      <div className="space-y-2">
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" disabled={!dataLoaded||!closable} aria-describedby={closable?undefined:'day-close-note'} className={primary} onClick={()=>updateDayMode('closed')}>اقفل اليوم</button>
+          <button type="button" disabled={!dataLoaded||!data.habits.length} className={soft} onClick={()=>updateDayMode(light?'open':'light')}><span className="inline-flex items-center gap-1.5"><Moon size={15}/>{light?'رجّع اليوم كامل':'يوم خفيف'}</span></button>
+        </div>
+        {!closable&&<p id="day-close-note" data-testid="close-gate" role="status" className="text-[11px] leading-relaxed text-ink-muted">تقفيل اليوم بيفتح الساعة 8 مساءً، وفاضل {waitText}.</p>}
+        {light&&!data.habits.length&&<p className="text-[11px] text-ink-muted">ضيف عادة الأول عشان اليوم الخفيف يختار هدف.</p>}
+      </div>}
     <div className="space-y-1 border-t border-line pt-2 text-xs text-ink-muted">
       <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-1.5"><Shield size={15} className="text-primary-700"/><span>سلسلة العادات: <strong className="text-ink">{canFreeze&&overallStreak.count===0?'متوقفة':`${overallStreak.count} يوم`}</strong>{overallStreak.frozen>0?' · فيها يوم متجمّد':''}</span></div>
       {canFreeze&&<button type="button" disabled={!dataLoaded} onClick={freezeYesterday} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary-50 px-2 text-xs font-bold text-primary-800"><Snowflake size={14}/>جمّد امبارح</button>}</div>
