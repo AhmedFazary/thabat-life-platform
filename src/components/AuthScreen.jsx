@@ -188,7 +188,7 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
       <div className="w-full max-w-md rounded-3xl border border-line bg-card p-7 shadow-xl">
         <div className="text-center">
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-600 text-xl font-extrabold text-white shadow-md">
-            م
+            {t('brand.glyph')}
           </div>
           <h1 className="text-2xl font-bold text-ink">{t('auth.title')}</h1>
           <p className="mt-1 text-sm text-ink-muted">{t('auth.subtitle')}</p>

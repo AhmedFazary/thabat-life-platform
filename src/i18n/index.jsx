@@ -41,6 +41,9 @@ export function LanguageProvider({children, initialLanguage}) {
     if (typeof document !== 'undefined') {
       document.documentElement.lang = lang;
       document.documentElement.dir = info.dir;
+      document.title = translate(lang, 'app.docTitle');
+      document.querySelector('link[rel="icon"][type="image/svg+xml"]')?.setAttribute('href', lang === 'en' ? '/favicon-en.svg' : '/favicon.svg');
+      document.querySelector('meta[name="description"]')?.setAttribute('content', translate(lang, 'app.docDescription'));
     }
   }, [lang, info.dir]);
   const setLanguage = useCallback((next) => setLang(LANGUAGES.some((item) => item.id === next) ? next : DEFAULT_LANG), []);

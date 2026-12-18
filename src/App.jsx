@@ -86,6 +86,8 @@ export default function App() {
   const [nowTime, setNowTime] = useState(new Date());
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [sharedDraft, setSharedDraft] = useState(null);
+  // Default titles for parsed messages follow the interface language (stored text, so chosen at parse time).
+  const smsTitles = () => ({ titles: { income: t('finance.title.income'), transfer: t('finance.type.transfer'), expense: t('finance.type.expense') } });
   const [smsGateOpen, setSmsGateOpen] = useState(false);
   const [smsQueue, setSmsQueue] = useState([]);
 
@@ -95,7 +97,7 @@ export default function App() {
       const params = new URLSearchParams(window.location.search);
       const text = params.get('share') || params.get('text');
       if (!text) return;
-      setSharedDraft(parseSharedMessage(text));
+      setSharedDraft(parseSharedMessage(text, smsTitles()));
       window.history.replaceState({}, '', window.location.pathname);
     };
     readShared();
@@ -113,7 +115,7 @@ export default function App() {
       const messages = await takePendingSms();
       if (!alive || !messages.length) return;
       const drafts = messages
-        .map((m) => parseSharedMessage(m.body || ''))
+        .map((m) => parseSharedMessage(m.body || '', smsTitles()))
         .filter((draft) => draft && draft.ok);
       if (drafts.length) setSmsQueue((prev) => [...prev, ...drafts]);
     };
@@ -1580,7 +1582,7 @@ export default function App() {
           setSmsGateOpen(false);
           if (state === 'granted') {
             const messages = await takePendingSms();
-            const drafts = messages.map((m) => parseSharedMessage(m.body || '')).filter((draft) => draft && draft.ok);
+            const drafts = messages.map((m) => parseSharedMessage(m.body || '', smsTitles())).filter((draft) => draft && draft.ok);
             if (drafts.length) setSmsQueue((prev) => [...prev, ...drafts]);
           }
         }}

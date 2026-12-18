@@ -10,6 +10,7 @@ const SHELL = [
   '/brand/google-g.png',
   '/favicon.ico',
   '/favicon.svg',
+  '/favicon-en.svg',
   '/apple-touch-icon.png',
   '/site.webmanifest',
   '/icons/icon-192.png',

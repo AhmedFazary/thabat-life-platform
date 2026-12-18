@@ -25,7 +25,9 @@ try {
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.goto(url);
     await page.getByRole('button',{name:'فلوسي',exact:true}).click();
-    await page.getByLabel('شهر الحسابات').fill(MONTH);
+    await page.getByLabel('شهر الحسابات').first().click();
+    await page.getByTestId('month-picker-year').selectOption(MONTH.slice(0,4));
+    await page.locator(`[data-month="${MONTH}"]`).click();
     await page.getByTestId('finance-chart').waitFor();
     return {context,page,errors};
   };
@@ -54,7 +56,7 @@ try {
   const sheet=page.getByRole('dialog',{name:'تعديل الحركة'});
   await sheet.waitFor();
   assert.equal(await sheet.getByTestId('shared-amount').inputValue(),'200');
-  assert.equal(await sheet.getByTestId('shared-date').inputValue(),'2026-12-06');
+  assert.equal(await sheet.getByTestId('shared-date').getAttribute('data-value'),'2026-12-06');
   assert.equal(await sheet.getByRole('button',{name:'تحويل صادر',exact:true}).getAttribute('aria-pressed'),'true');
   await sheet.screenshot({path:`${shots}/masar-finance-edit-390.png`});
   await sheet.getByTestId('shared-amount').fill('500');
@@ -77,7 +79,9 @@ try {
   await page.getByTestId('finance-transaction').filter({hasText:'سوبرماركت'}).getByRole('button',{name:'تعديل الحركة'}).click();
   const sheet2=page.getByRole('dialog',{name:'تعديل الحركة'});
   await sheet2.waitFor();
-  await sheet2.getByTestId('shared-date').fill('2027-01-04');
+  await sheet2.getByTestId('shared-date').click();
+  while (!(await page.locator('[data-date="2027-01-04"]').count())) await page.getByRole('button',{name:'الشهر التالي'}).last().click();
+  await page.locator('[data-date="2027-01-04"]').click();
   await sheet2.getByRole('button',{name:'احفظ التعديل'}).click();
   await sheet2.waitFor({state:'hidden'});
   await sleep(1000);

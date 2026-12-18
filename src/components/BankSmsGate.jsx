@@ -176,7 +176,7 @@ export default function BankSmsGate({ open, onAgree, onLater }) {
               onClick={() => setView('privacy')}
               className="mt-3 flex w-full items-center justify-center gap-1 text-[12px] font-bold text-primary-800 underline"
             >
-              {copy.privacy} <ArrowRight size={12} />
+              {copy.privacy} <ArrowRight size={12} className="rtl:rotate-180" />
             </button>
           </>
         ) : (

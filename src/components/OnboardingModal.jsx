@@ -50,7 +50,7 @@ export default function OnboardingModal({ open, initialName, onComplete }) {
       <div className="w-full max-w-md rounded-3xl border border-line bg-card p-6 shadow-2xl space-y-5">
         <div className="text-center space-y-2">
           <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-primary-600 text-lg font-extrabold text-white">
-            مَ
+            {t('brand.glyphOnboarding')}
           </div>
           <h2 className="text-xl font-bold text-ink">{t('onb.title')}</h2>
           <p className="text-xs text-ink-muted">{t('onb.step', { step })}</p>
