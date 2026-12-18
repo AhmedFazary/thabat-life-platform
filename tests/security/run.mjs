@@ -391,13 +391,10 @@ async function main() {
     await sleep(500);
     await page.getByRole('button', { name: 'إضافة مهمة' }).first().click();
     await sleep(200);
-    const defaultDue = await page.getByLabel('موعد المهمة').getAttribute('data-value');
+    const defaultDue = await page.getByLabel('موعد المهمة').inputValue();
     check('new task date defaults to today', defaultDue === new Date().toISOString().slice(0, 10), defaultDue);
     await page.getByLabel('اسم المهمة الجديدة').fill('مهمة بموعد بكرة 77');
-    const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
-    await page.getByLabel('موعد المهمة').click();
-    while (!(await page.locator(`[data-date="${tomorrow}"]`).count())) await page.getByRole('button', { name: 'الشهر التالي' }).last().click();
-    await page.locator(`[data-date="${tomorrow}"]`).click();
+    await page.getByLabel('موعد المهمة').fill(new Date(Date.now() + 86400000).toISOString().slice(0, 10));
     await page.getByRole('button', { name: 'إضافة', exact: true }).last().click();
     await sleep(950);
     doc = await readDoc();

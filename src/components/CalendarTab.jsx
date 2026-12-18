@@ -1,7 +1,6 @@
 import React from 'react';
 import { CheckCircle2, Circle, Calendar } from 'lucide-react';
 import { useLanguage } from '../i18n';
-import { MonthPicker } from './Pickers';
 
 export default function CalendarTab({ ctx }) {
   const { t } = useLanguage();
@@ -74,7 +73,7 @@ export default function CalendarTab({ ctx }) {
                   <h3 className="font-bold">{t('cal.plan.title', { month: selectedMonth })}</h3>
                   <p className="text-xs text-ink-muted">{gregorianStr} {hijriStr ? `• ${hijriStr}` : ''}</p>
                 </div>
-                <MonthPicker ariaLabel={t('finance.monthAria')} value={selectedMonth} onChange={(month) => { if (month) setSelectedMonth(month); }} />
+                <input type="month" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} className="rounded-xl border border-line-strong px-3 py-1.5 text-sm font-medium" />
               </div>
               <form onSubmit={addMonthlyPlanItem} className="mb-3 flex flex-col gap-2 sm:flex-row">
                 <input type="text" value={newMonthPlanItem} onChange={(e) => setNewMonthPlanItem(e.target.value)} placeholder={t('cal.plan.placeholder')} className="flex-1 rounded-xl border border-line-strong px-4 py-2 text-sm" />

@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Circle, Plus, Trash2, Clock, X } from 'lucide-react';
 import { useLanguage } from '../i18n';
-import { DatePicker } from './Pickers';
 
 const pad = (n) => String(n).padStart(2, '0');
 const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -120,8 +119,8 @@ export default function TaskList({
           <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-ink-muted">
             <Clock className="h-3 w-3" />
             <span>{dueLabel(task.due, today, tomorrow, t, locale)}</span>
-            {task.project && task.project !== 'عام' && task.project !== t('tasks.generalProject') && <span className="text-ink-muted">• {task.project}</span>}
-            {(task.priority === 'عالية' || task.priority === t('tasks.highPriority')) && !isDone && (
+            {task.project && task.project !== t('tasks.generalProject') && <span className="text-ink-muted">• {task.project}</span>}
+            {task.priority === t('tasks.highPriority') && !isDone && (
               <span className="rounded bg-danger-50 px-1.5 py-0.5 text-[10px] font-bold text-danger-600">{t('tasks.highPriority')}</span>
             )}
           </div>
@@ -169,7 +168,13 @@ export default function TaskList({
             className="w-full rounded-lg border border-line-strong px-3 py-2 text-sm"
           />
           <div className="mt-2 flex items-center gap-2">
-            <DatePicker value={due} onChange={(day) => setDue(day)} ariaLabel={t('tasks.due')} allowClear className="px-2 py-1.5" />
+            <input
+              type="date"
+              value={due}
+              onChange={(e) => setDue(e.target.value)}
+              aria-label={t('tasks.due')}
+              className="rounded-lg border border-line-strong px-2 py-1.5 text-xs"
+            />
             <button onClick={submit} className="mr-auto rounded-lg bg-primary-600 px-3 py-1.5 text-xs font-bold text-white">
               {t('tasks.addConfirm')}
             </button>

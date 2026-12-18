@@ -1,7 +1,6 @@
 import React from 'react';
 import { CheckCircle2, Circle, Trash2, Wand2 } from 'lucide-react';
 import { useLanguage } from '../i18n';
-import { storedLabel } from '../i18n/strings.js';
 
 export default function GoalsTab({ ctx }) {
   const { t } = useLanguage();
@@ -95,7 +94,7 @@ export default function GoalsTab({ ctx }) {
                     <div key={goal.id} className="rounded-2xl border border-line bg-sand-100/70 p-4 space-y-3">
                       <div className="flex items-start justify-between">
                         <div>
-                          <span className="rounded-lg bg-primary-100 px-2.5 py-0.5 text-xs font-semibold text-primary-700">{storedLabel(t, goal.area)}</span>
+                          <span className="rounded-lg bg-primary-100 px-2.5 py-0.5 text-xs font-semibold text-primary-700">{goal.area}</span>
                           <h4 className="mt-2 font-bold text-ink">{goal.title}</h4>
                         </div>
                         <button onClick={() => deleteGoal(goalScope, goal.id)} className="text-ink-muted hover:text-danger-600"><Trash2 className="h-4 w-4" /></button>

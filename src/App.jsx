@@ -29,6 +29,8 @@ import {
 import AuthScreen from './components/AuthScreen';
 import ProfileModal from './components/ProfileModal';
 import SharedExpenseSheet from './components/SharedExpenseSheet';
+import BankSmsGate from './components/BankSmsGate';
+import { isNativeShell, smsPermissionState, requestSmsPermission, takePendingSms, onSmsReceived } from './lib/bankSms';
 import { parseSharedMessage } from './lib/financeParse';
 import { summaryForMonth, financeChartRows, changeTransaction, ledgerDate } from './lib/financeLedger';
 import { useLanguage } from './i18n';
@@ -84,6 +86,8 @@ export default function App() {
   const [nowTime, setNowTime] = useState(new Date());
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [sharedDraft, setSharedDraft] = useState(null);
+  const [smsGateOpen, setSmsGateOpen] = useState(false);
+  const [smsQueue, setSmsQueue] = useState([]);
 
   // رسالة جاية من «المشاركة» في الموبايل (Web Share Target)
   useEffect(() => {
@@ -96,6 +100,61 @@ export default function App() {
     };
     readShared();
   }, []);
+
+  // رسائل البنوك/المحافظ على الأندرويد: بنسأل عن الإذن مرة واحدة بعد الدخول،
+  // وبعدين بناخد أي رسالة مالية وصلت والتطبيق مقفول ونجهّزها للتأكيد.
+  useEffect(() => {
+    if (!isNativeShell()) return undefined;
+    let alive = true;
+    let stop = () => {};
+    const ASKED_KEY = 'masar:sms:asked';
+
+    const pullPending = async () => {
+      const messages = await takePendingSms();
+      if (!alive || !messages.length) return;
+      const drafts = messages
+        .map((m) => parseSharedMessage(m.body || ''))
+        .filter((draft) => draft && draft.ok);
+      if (drafts.length) setSmsQueue((prev) => [...prev, ...drafts]);
+    };
+
+    (async () => {
+      const state = await smsPermissionState();
+      if (!alive) return;
+      if (state === 'granted') {
+        await pullPending();
+      } else {
+        let asked = false;
+        try {
+          asked = localStorage.getItem(ASKED_KEY) === '1';
+        } catch {
+          asked = false;
+        }
+        if (!asked) setSmsGateOpen(true);
+      }
+      stop = onSmsReceived(() => {
+        pullPending();
+      });
+    })();
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') pullPending();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      alive = false;
+      stop();
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+
+  // رسالة واحدة تتعرض في المرة: الشيت بيفتح بالأحدث، والباقي بيستنى دوره.
+  useEffect(() => {
+    if (sharedDraft || !smsQueue.length) return;
+    const [next, ...rest] = smsQueue;
+    setSmsQueue(rest);
+    setSharedDraft(next);
+  }, [smsQueue, sharedDraft]);
 
   const todayKey = dateKey(nowTime);
   const todayDayId = getTodayDayId();
@@ -1508,6 +1567,32 @@ export default function App() {
           {toast}
         </div>
       )}
+
+      <BankSmsGate
+        open={smsGateOpen}
+        onAgree={async () => {
+          try {
+            localStorage.setItem('masar:sms:asked', '1');
+          } catch {
+            // مش مشكلة
+          }
+          const state = await requestSmsPermission();
+          setSmsGateOpen(false);
+          if (state === 'granted') {
+            const messages = await takePendingSms();
+            const drafts = messages.map((m) => parseSharedMessage(m.body || '')).filter((draft) => draft && draft.ok);
+            if (drafts.length) setSmsQueue((prev) => [...prev, ...drafts]);
+          }
+        }}
+        onLater={() => {
+          try {
+            localStorage.setItem('masar:sms:asked', '1');
+          } catch {
+            // مش مشكلة
+          }
+          setSmsGateOpen(false);
+        }}
+      />
 
       <SharedExpenseSheet
         open={Boolean(sharedDraft)}

@@ -1,13 +1,13 @@
 import React from 'react';
 import { CheckCircle2, Circle, Clock, MapPin, RefreshCw } from 'lucide-react';
 import { EGYPT_CITIES } from '../constants/data';
-import { useLanguage, displayTime } from '../i18n';
+import { useLanguage } from '../i18n';
 import { nearestCityId } from '../lib/location';
 
 const PRAYER_KEYS = { fajr: 'prayer.fajr', dhuhr: 'prayer.dhuhr', asr: 'prayer.asr', maghrib: 'prayer.maghrib', isha: 'prayer.isha' };
 
 export default function PrayersTab({ ctx }) {
-  const { t, lang } = useLanguage();
+  const { t } = useLanguage();
   const [locMsg, setLocMsg] = React.useState(null);
   const [locBusy, setLocBusy] = React.useState(false);
   const {
@@ -102,7 +102,7 @@ export default function PrayersTab({ ctx }) {
                           {done ? <CheckCircle2 className="h-6 w-6 text-primary-600" /> : <Circle className="h-6 w-6 text-ink-muted" />}
                           <div className="text-start">
                             <div className="font-bold">{t(PRAYER_KEYS[p.id] || 'prayer.fajr')}</div>
-                            <div className="text-xs text-ink-muted">{displayTime(p.time, lang)}</div>
+                            <div className="text-xs text-ink-muted">{p.time}</div>
                           </div>
                         </div>
                         <span className={`text-xs font-semibold ${done ? 'text-primary-600' : 'text-ink-muted'}`}>{done ? t('prayers.done') : t('prayers.mark')}</span>

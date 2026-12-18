@@ -1,12 +1,10 @@
 import React, { useState } from 'react';
 import { Trash2, MessageSquareText, Calendar, Upload, FileText, Check, Wallet, CreditCard, ArrowLeftRight, Pencil } from 'lucide-react';
 import { useLanguage } from '../i18n';
-import { latinDigits } from '../i18n/strings.js';
 import { parseTransferMessage, parseStatementCsv, PAYMENT_METHODS } from '../lib/financeParse';
 import { ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 
 import SharedExpenseSheet from './SharedExpenseSheet';
-import { MonthPicker } from './Pickers';
 import { TRANSACTION_TYPES } from '../lib/financeLedger';
 
 
@@ -90,7 +88,7 @@ export default function FinanceTab({ ctx }) {
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-card p-4 shadow-sm">
               <div className="flex items-center gap-2 font-bold"><Calendar className="h-5 w-5 text-primary-600" /><span>{t('finance.monthOf')}</span></div>
-              <MonthPicker ariaLabel={t('finance.monthAria')} value={selectedMonth} onChange={(month) => { if (month) setSelectedMonth(month); }} />
+              <input type="month" aria-label={t('finance.monthAria')} value={selectedMonth} onChange={(e) => { if(e.target.value) setSelectedMonth(e.target.value); }} className="rounded-xl border border-line-strong px-3.5 py-2 text-sm font-medium" />
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -208,7 +206,7 @@ export default function FinanceTab({ ctx }) {
                     <div key={tx.id} data-testid="finance-transaction" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-sand-50 px-4 py-3">
                       <div>
                         <div className="font-medium">{tx.title}</div>
-                        <div className="text-xs text-ink-muted">{latinDigits(tx.date)} · {typeLabel(tx.type)} · {tx.source === 'رسالة / تحويل' || tx.source === 'رسالة' ? t('finance.source.message') : tx.source === 'كشف حساب' ? t('finance.source.statement') : tx.source === 'يدوي' ? t('finance.source.manual') : tx.source === 'كتابة سريعة' ? t('finance.source.quick') : tx.source === 'رسالة بنك/SMS' ? t('finance.source.sms') : tx.source}</div>
+                        <div className="text-xs text-ink-muted">{tx.date} · {typeLabel(tx.type)} · {tx.source === 'رسالة / تحويل' || tx.source === 'رسالة' ? t('finance.source.message') : tx.source === 'كشف حساب' ? t('finance.source.statement') : tx.source === 'يدوي' ? t('finance.source.manual') : tx.source === 'كتابة سريعة' ? t('finance.source.quick') : tx.source === 'رسالة بنك/SMS' ? t('finance.source.sms') : tx.source}</div>
                       </div>
                       <div className="flex items-center gap-3">
                         <span className={`font-bold ${tx.type === 'income' ? 'text-primary-600' : tx.type === 'expense' || tx.type === 'saving' ? 'text-accent-700' : 'text-ink'}`}>
