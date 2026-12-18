@@ -3,6 +3,7 @@ import { CheckCircle2, Circle, Trash2, Check, ChevronDown, ChevronUp, Pencil, X 
 import { WEEK_DAYS } from '../constants/data';
 import { keyForWeekDay, habitDoneOn } from '../lib/activity';
 import { useLanguage, displayTime } from '../i18n';
+import { storedLabel } from '../i18n/strings.js';
 
 export default function HabitsTab({ ctx }) {
   const { t, lang } = useLanguage();
@@ -122,7 +123,7 @@ export default function HabitsTab({ ctx }) {
                         <div>
                           <div className="flex items-center gap-2">
                             <span className="font-bold text-ink">{h.title}</span>
-                            <span className="rounded-lg bg-sand-100 px-2 py-0.5 text-[11px] text-ink-muted">{h.category}</span>
+                            <span className="rounded-lg bg-sand-100 px-2 py-0.5 text-[11px] text-ink-muted">{storedLabel(t, h.category)}</span>
                           </div>
                           <div className="mt-1 text-xs text-ink-muted">
                             {t('habits.meta', {time: displayTime(h.time, lang) || t('dash.anyTime'), done: subsDone, total: subs.length})}

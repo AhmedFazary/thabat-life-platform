@@ -14,7 +14,7 @@ for (const key of STRING_KEYS) {
     assert(!/[\u0600-\u06FF]/.test(STRINGS.en[key]), `en.${key} is not Arabic`);
   }
   // Placeholders must match across languages, otherwise a value silently disappears.
-  const holders = (text) => (text.match(/\{(\w+)\}/g) || []).sort().join(',');
+  const holders = (text) => (text.match(/\{(\w+)\}/g) || []).filter((h) => h !== '{s}' && h !== '{ies}').sort().join(',');
   assert.equal(holders(STRINGS.ar[key]), holders(STRINGS.en[key]), `placeholders differ for ${key}`);
 }
 

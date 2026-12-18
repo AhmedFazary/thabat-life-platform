@@ -3,6 +3,7 @@ import { Receipt, X, Check } from 'lucide-react';
 import { PAYMENT_METHODS, normalizeDigits } from '../lib/financeParse';
 import { TRANSACTION_TYPES, ledgerDate } from '../lib/financeLedger';
 import { useLanguage } from '../i18n';
+import { DatePicker } from './Pickers';
 import {dateKey} from '../lib/activity';
 
 // Stored category values stay Arabic (saved data must not change); only labels are translated.
@@ -108,7 +109,7 @@ export default function SharedExpenseSheet({ open, initial, onClose, onSave, sho
     if (!ledgerDate(date)) { showToast?.(t('share.toast.date')); return; }
     setBusy(true);
     onSave({
-      title: title.trim() || TRANSACTION_TYPES.find(item=>item.id===type)?.labelKey ? t(TRANSACTION_TYPES.find(item=>item.id===type).labelKey) : t('finance.type.fallback'),
+      title: title.trim() || t(TRANSACTION_TYPES.find(item=>item.id===type)?.labelKey || 'finance.type.fallback'),
       amount: value,
       currency,
       type,
@@ -213,7 +214,7 @@ export default function SharedExpenseSheet({ open, initial, onClose, onSave, sho
             </div>
             <div>
               <label className={LABEL} htmlFor="shared-date">{t('share.date')}</label>
-              <input id="shared-date" data-testid="shared-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={FIELD} />
+              <DatePicker id="shared-date" testId="shared-date" value={date} onChange={(day) => setDate(day)} className={`${FIELD} w-full`} />
             </div>
           </div>
 

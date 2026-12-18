@@ -1,6 +1,7 @@
 import React from 'react';
 import { CheckCircle2, Circle, Trash2, User } from 'lucide-react';
 import { useLanguage } from '../i18n';
+import { storedLabel } from '../i18n/strings.js';
 
 export default function BadHabitsTab({ ctx }) {
   const { t } = useLanguage();
@@ -63,7 +64,7 @@ export default function BadHabitsTab({ ctx }) {
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <h4 className="text-lg font-bold">{bh.title}</h4>
-                          <span className="rounded-lg bg-danger-50 px-2.5 py-0.5 text-xs font-semibold text-danger-600">{t('bad.since', { since: bh.since || t('bad.sinceFallback') })}</span>
+                          <span className="rounded-lg bg-danger-50 px-2.5 py-0.5 text-xs font-semibold text-danger-600">{t('bad.since', { since: storedLabel(t, bh.since || 'من فترة') })}</span>
                         </div>
                         <p className="mt-1 text-xs text-ink-muted">{t('bad.cleanDays')} <strong className="text-primary-600">{t('bad.days', { n: bh.cleanDays })}</strong></p>
                       </div>
