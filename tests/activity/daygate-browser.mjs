@@ -86,7 +86,7 @@ try {
   await context.clock.setFixedTime(new Date('2026-12-18T18:30:00Z'));
   await page.reload();
   await page.waitForLoadState('load');
-  await page.waitForFunction((s)=>Boolean(document.querySelector(s)),CARD);
+  await page.waitForFunction((s)=>{const root=document.querySelector(s);if(!root)return false;const b=[...root.querySelectorAll('button')].find((x)=>x.textContent.trim().includes('اقفل اليوم'));return Boolean(b)&&!b.disabled;},CARD);
   view=await state();
   assert.equal(view.closeDisabled,false,'close opens at 8pm');
   assert.equal(view.gate,'');
@@ -103,9 +103,10 @@ try {
   // The reminder card is honest: push stays off until the FCM key exists, calendar reminder works now.
   await page.getByRole('button',{name:'الملف الشخصي'}).click();
   await page.waitForFunction(()=>Boolean(document.querySelector('[data-testid="reminder-card"]')));
-  const push=await page.evaluate(()=>{const b=document.querySelector('[data-testid="reminder-push-toggle"]');return {disabled:b.disabled,describedBy:b.getAttribute('aria-describedby'),note:document.querySelector('#reminder-push-note').innerText};});
+  const push=await page.evaluate(()=>{const b=document.querySelector('[data-testid="reminder-push-toggle"]');const d=document.querySelector('#reminder-setup-note');return {disabled:b.disabled,describedBy:b.getAttribute('aria-describedby'),collapsed:!d.parentElement.open,note:d.parentElement.textContent};});
   assert.equal(push.disabled,true);
-  assert.equal(push.describedBy,'reminder-push-note');
+  assert.equal(push.describedBy,'reminder-setup-note');
+  assert.equal(push.collapsed,true,'the technical setup note is collapsed by default');
   assert.match(push.note,/VITE_FCM_VAPID_KEY/);
   const [download]=await Promise.all([page.waitForEvent('download'),page.evaluate(()=>document.querySelector('[data-testid="reminder-ics"]').click())]);
   assert.equal(download.suggestedFilename(),'masar-reminder.ics');

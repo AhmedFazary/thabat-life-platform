@@ -114,7 +114,7 @@ export async function saveCloudUserData(uid, data) {
   await setDoc(doc(db, 'users', uid), payload, { merge: true });
 }
 
-export async function fetchTodayGoogleCalendarEvents(accessToken) {
+export async function fetchTodayGoogleCalendarEvents(accessToken, labels = {}) {
   if (!accessToken) return [];
   const start = new Date();
   start.setHours(0, 0, 0, 0);
@@ -130,9 +130,9 @@ export async function fetchTodayGoogleCalendarEvents(accessToken) {
   const json = await res.json();
   return (json.items || []).map((ev) => ({
     id: ev.id,
-    title: ev.summary || 'حدث بدون عنوان',
+    title: ev.summary || labels.untitled || 'حدث بدون عنوان',
     time: ev.start?.dateTime
-      ? new Date(ev.start.dateTime).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
-      : 'طوال اليوم',
+      ? new Date(ev.start.dateTime).toLocaleTimeString(labels.locale || 'ar-EG', { hour: '2-digit', minute: '2-digit' })
+      : labels.allDay || 'طوال اليوم',
   }));
 }

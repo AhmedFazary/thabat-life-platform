@@ -1,8 +1,8 @@
 import {normalizeDigits} from './financeParse.js';
 
 export const TRANSACTION_TYPES = [
-  { id: 'expense', label: 'مصروف' }, { id: 'income', label: 'دخل' },
-  { id: 'transfer', label: 'تحويل صادر' }, { id: 'saving', label: 'ادخار' },
+  { id: 'expense', label: 'مصروف', labelKey: 'finance.type.expense' }, { id: 'income', label: 'دخل', labelKey: 'finance.type.income' },
+  { id: 'transfer', label: 'تحويل صادر', labelKey: 'finance.type.transfer' }, { id: 'saving', label: 'ادخار', labelKey: 'finance.type.saving' },
 ];
 export function ledgerDate(value) {
   const text=normalizeDigits(value).replace(/[\u200E\u200F\u061C]/g,'').trim();
@@ -36,9 +36,9 @@ export function summaryForMonth(transactions) {
 
 export function financeChartRows(summary) {
   return [
-    { id:'income', name:'الدخل', value:summary.income, color:'#4F6F52' },
-    { id:'expenses', name:'المصاريف', value:summary.expenses, color:'#B08968' },
-    { id:'balance', name:'المتبقي', value:summary.balance, color:'#93AE94' },
+    { id:'income', name:'الدخل', nameKey:'finance.chart.income', value:summary.income, color:'#4F6F52' },
+    { id:'expenses', name:'المصاريف', nameKey:'finance.chart.expenses', value:summary.expenses, color:'#B08968' },
+    { id:'balance', name:'المتبقي', nameKey:'finance.chart.balance', value:summary.balance, color:'#93AE94' },
   ];
 }
 

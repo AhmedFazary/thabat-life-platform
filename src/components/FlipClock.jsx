@@ -1,18 +1,21 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {Maximize2, X} from 'lucide-react';
 import {createPortal} from 'react-dom';
+import {useLanguage} from '../i18n';
 
 const pad=(n)=>String(n).padStart(2,'0');
-const getTime=(now)=>({hh:pad(now.getHours()%12||12),mm:pad(now.getMinutes()),ss:pad(now.getSeconds()),pm:now.getHours()>=12?'م':'ص'});
+const getTime=(now)=>({hh:pad(now.getHours()%12||12),mm:pad(now.getMinutes()),ss:pad(now.getSeconds()),pm:now.getHours()>=12?'pm':'am'});
 const nativeElement=()=>document.fullscreenElement || document.webkitFullscreenElement;
 
 export default function FlipClock({now, gregorian, hijri, weekday,beforeOpen}) {
+  const {t,dir}=useLanguage();
   const [open,setOpen]=useState(false);
   const trigger=useRef(null);
   const overlay=useRef(null);
   const closeButton=useRef(null);
   const {hh,mm,ss,pm}=getTime(now);
-  const label=`${hh}:${mm}:${ss} ${pm}`;
+  const pmText=t(pm==='pm'?'time.pm':'time.am');
+  const label=`${hh}:${mm}:${ss} ${pmText}`;
   function openClock() {
     const el=overlay.current;
     if (!el) return;
@@ -57,20 +60,20 @@ export default function FlipClock({now, gregorian, hijri, weekday,beforeOpen}) {
     };
   },[open]);
   return <>
-    <button ref={trigger} type="button" className="flip-mini" dir="ltr" onClick={openClock} aria-haspopup="dialog" aria-label="كبّر ساعة الفليب">
+    <button ref={trigger} type="button" className="flip-mini" dir="ltr" onClick={openClock} aria-haspopup="dialog" aria-label={t('flip.open')}>
       <span className="sr-only">{label}</span><span aria-hidden="true" className="flip-mini-tile">{hh}</span><span aria-hidden="true">:</span><span aria-hidden="true" className="flip-mini-tile">{mm}</span><span aria-hidden="true" className="flip-mini-seconds">{ss}</span><span aria-hidden="true">{pm}</span><Maximize2 aria-hidden="true" size={12}/>
     </button>
-    {createPortal(<div ref={overlay} hidden={!open} className="flip-screen" role="dialog" aria-modal="true" aria-label="ساعة الفليب" dir="ltr">
+    {createPortal(<div ref={overlay} hidden={!open} className="flip-screen" role="dialog" aria-modal="true" aria-label={t('flip.dialog')} dir="ltr">
       {open && <>
-        <button type="button" ref={closeButton} className="flip-close" onClick={closeClock} aria-label="اقفل الساعة"><X size={22}/></button>
-        <div className="flip-date" dir="rtl"><span>{weekday}</span> <span aria-hidden="true">·</span> <bdi dir="ltr">{gregorian}</bdi></div>
+        <button type="button" ref={closeButton} className="flip-close" onClick={closeClock} aria-label={t('flip.close')}><X size={22}/></button>
+        <div className="flip-date" dir={dir}><span>{weekday}</span> <span aria-hidden="true">·</span> <bdi dir="ltr">{gregorian}</bdi></div>
         <div className="sr-only">{label}</div>
         <div className="flip-pair" aria-hidden="true">
-          <div className="flip-tile"><span key={`h${hh}`} className="flip-digit">{hh}</span><span className="flip-period">{pm}</span></div>
+          <div className="flip-tile"><span key={`h${hh}`} className="flip-digit">{hh}</span><span className="flip-period">{pmText}</span></div>
           <span className="flip-colon">:</span>
           <div className="flip-tile"><span key={`m${mm}`} className="flip-digit">{mm}</span><span className="flip-seconds">{ss}</span></div>
         </div>
-        {hijri && <div className="flip-date" dir="rtl">{hijri}</div>}
+        {hijri && <div className="flip-date" dir={dir}>{hijri}</div>}
       </>}
     </div>,document.body)}
   </>;

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Copy, Check, Download, Share2, X } from 'lucide-react';
+import { useLanguage } from '../i18n';
 
 export default function ShareSummaryModal({
   open,
@@ -11,6 +12,7 @@ export default function ShareSummaryModal({
   brainScore,
   showToast,
 }) {
+  const { t, dir } = useLanguage();
   const canvasRef = useRef(null);
   const [copied, setCopied] = useState(false);
 
@@ -39,20 +41,22 @@ export default function ShareSummaryModal({
     ctx.fill();
 
     // Header
-    ctx.textAlign = 'right';
+    const rtl = dir === 'rtl';
+    const edgeX = rtl ? W - 80 : 80;
+    ctx.textAlign = rtl ? 'right' : 'left';
     ctx.fillStyle = '#4F6F52';
     ctx.font = 'bold 34px system-ui, -apple-system, sans-serif';
-    ctx.fillText('مَسار — ملخص الأسبوع', W - 80, 115);
+    ctx.fillText(t('summary.title'), edgeX, 115);
 
     ctx.fillStyle = '#6B665A';
     ctx.font = '20px system-ui, -apple-system, sans-serif';
-    ctx.fillText(`الاسم: ${userName}`, W - 80, 155);
+    ctx.fillText(t('summary.name', { name: userName }), edgeX, 155);
 
     // 3 Stat boxes
     const stats = [
-      { label: 'متوسط الأسبوع', value: `${weeklyAvgPct}%`, color: '#4F6F52' },
-      { label: 'الصلوات اليوم', value: `${prayersDoneCount}/5`, color: '#4F6F52' },
-      { label: 'نقاط الدماغ', value: `${brainScore}`, color: '#8A6845' },
+      { label: t('summary.stat.week'), value: `${weeklyAvgPct}%`, color: '#4F6F52' },
+      { label: t('summary.stat.prayers'), value: `${prayersDoneCount}/5`, color: '#4F6F52' },
+      { label: t('summary.stat.brain'), value: `${brainScore}`, color: '#8A6845' },
     ];
     const boxW = 200;
     const boxH = 140;
@@ -82,19 +86,19 @@ export default function ShareSummaryModal({
     ctx.textAlign = 'center';
     ctx.fillStyle = '#6B665A';
     ctx.font = '16px system-ui, -apple-system, sans-serif';
-    ctx.fillText(`إنجاز اليوم: ${habitsPercent}%  •  ${inviteUrl.replace(/^https?:\/\//, '')}`, W / 2, 410);
-  }, [open, userName, habitsPercent, weeklyAvgPct, prayersDoneCount, brainScore, inviteUrl]);
+    ctx.fillText(t('summary.today', { pct: habitsPercent, url: inviteUrl.replace(/^https?:\/\//, '') }), W / 2, 410);
+  }, [open, userName, habitsPercent, weeklyAvgPct, prayersDoneCount, brainScore, inviteUrl, t, dir]);
 
   if (!open) return null;
 
   const handleCopyInvite = async () => {
     try {
-      await navigator.clipboard.writeText(`جرّب معايا منصة مَسار لتنظيم العادات والأهداف اليومية: ${inviteUrl}`);
+      await navigator.clipboard.writeText(t('summary.inviteText', { url: inviteUrl }));
       setCopied(true);
-      showToast('تم نسخ رابط الدعوة بنجاح');
+      showToast(t('summary.toast.copied'));
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      showToast('انسخ الرابط يدوياً من الخانة');
+      showToast(t('summary.toast.manual'));
     }
   };
 
@@ -104,7 +108,7 @@ export default function ShareSummaryModal({
     link.download = 'masar-weekly-summary.png';
     link.href = canvasRef.current.toDataURL('image/png');
     link.click();
-    showToast('تم تحميل صورة ملخص الأسبوع');
+    showToast(t('summary.toast.downloaded'));
   };
 
   const handleNativeShare = async () => {
@@ -114,8 +118,8 @@ export default function ShareSummaryModal({
       const file = new File([blob], 'masar-weekly-summary.png', { type: 'image/png' });
       if (navigator.share && navigator.canShare?.({ files: [file] })) {
         await navigator.share({
-          title: 'ملخص أسبوعي على مَسار',
-          text: `جرّب معايا منصة مَسار: ${inviteUrl}`,
+          title: t('summary.shareTitle'),
+          text: t('summary.shareText', { url: inviteUrl }),
           files: [file],
         });
       } else {
@@ -130,8 +134,8 @@ export default function ShareSummaryModal({
     <div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 backdrop-blur-sm">
       <div className="w-full max-w-lg rounded-3xl border border-line bg-card p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between">
-          <h3 className="text-lg font-bold text-ink">دعوة ومشاركة ملخص أسبوعك</h3>
-          <button onClick={onClose} aria-label="إغلاق" className="hit rounded-lg text-ink-muted hover:bg-sand-100 hover:text-ink">
+          <h3 className="text-lg font-bold text-ink">{t('summary.heading')}</h3>
+          <button onClick={onClose} aria-label={t('share.close')} className="hit rounded-lg text-ink-muted hover:bg-sand-100 hover:text-ink">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -145,7 +149,7 @@ export default function ShareSummaryModal({
             className="flex flex-1 min-w-[140px] items-center justify-center gap-2 rounded-xl bg-primary-600 px-4 py-3 text-sm font-bold text-white hover:bg-primary-500"
           >
             <Download className="h-4 w-4" />
-            <span>تحميل الصورة</span>
+            <span>{t('summary.download')}</span>
           </button>
           <button
             type="button"
@@ -153,12 +157,12 @@ export default function ShareSummaryModal({
             className="flex flex-1 min-w-[140px] items-center justify-center gap-2 rounded-xl border border-primary-600 bg-primary-50 px-4 py-3 text-sm font-bold text-primary-700 hover:bg-primary-100"
           >
             <Share2 className="h-4 w-4" />
-            <span>مشاركة</span>
+            <span>{t('summary.share')}</span>
           </button>
         </div>
 
         <div className="border-t border-line pt-3 space-y-2">
-          <label className="block text-xs font-bold text-ink">رابط دعوة لصديق (لا يُرسل إلا لو ضغطت نسخ):</label>
+          <label className="block text-xs font-bold text-ink">{t('summary.inviteLabel')}</label>
           <div className="flex gap-2">
             <input
               type="text"
@@ -173,7 +177,7 @@ export default function ShareSummaryModal({
               className="flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-ink px-4 py-2.5 text-xs font-bold text-white hover:bg-ink"
             >
               {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-              <span>{copied ? 'تم النسخ' : 'نسخ'}</span>
+              <span>{copied ? t('summary.copied') : t('summary.copy')}</span>
             </button>
           </div>
         </div>

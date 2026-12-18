@@ -20,9 +20,9 @@ export function normalizeDigits(input) {
 }
 
 export const PAYMENT_METHODS = [
-  { id: 'cash', label: 'كاش' },
-  { id: 'transfer', label: 'تحويل' },
-  { id: 'card', label: 'كارت' },
+  { id: 'cash', label: 'كاش', labelKey: 'finance.method.cash' },
+  { id: 'transfer', label: 'تحويل', labelKey: 'finance.method.transfer' },
+  { id: 'card', label: 'كارت', labelKey: 'finance.method.card' },
 ];
 
 const METHOD_RULES = [
@@ -81,11 +81,16 @@ function pickTitle(text, fallback) {
  * تحليل رسالة مالية واحدة.
  * بيرجّع { ok, amount, type, method, title, reason }
  */
-export function parseTransferMessage(text) {
+// Parsers return reasonCode (never display text). The UI maps it to finance.reason.<code>.
+// Default titles are only a fallback; callers pass the titles for the active language.
+const DEFAULT_TITLES = { income: 'وارد', transfer: 'تحويل صادر', expense: 'مصروف', statementRow: 'حركة من الكشف' };
+
+export function parseTransferMessage(text, opts = {}) {
+  const titles = { ...DEFAULT_TITLES, ...(opts.titles || {}) };
   const raw = String(text || '').trim();
-  if (!raw) return { ok: false, reason: 'اكتب نص الرسالة الأول' };
+  if (!raw) return { ok: false, reasonCode: 'emptyMessage' };
   const amount = pickAmount(raw);
-  if (!amount || amount <= 0) return { ok: false, reason: 'مفيش مبلغ واضح في النص' };
+  if (!amount || amount <= 0) return { ok: false, reasonCode: 'noAmount' };
 
   const type = pickTransferType(raw);
   const method = type === 'transfer' ? 'transfer' : pickMethod(raw);
@@ -94,7 +99,7 @@ export function parseTransferMessage(text) {
     amount,
     type,
     method,
-    title: pickTitle(raw, type === 'income' ? 'وارد' : type === 'transfer' ? 'تحويل صادر' : 'مصروف'),
+    title: pickTitle(raw, titles[type] || titles.expense),
   };
 }
 
@@ -159,12 +164,13 @@ function mapHeader(cells) {
  * بيرجّع { ok, rows, skipped, reason, hasHeader }
  * كل صف: { title, amount, type, method, date }
  */
-export function parseStatementCsv(text) {
+export function parseStatementCsv(text, opts = {}) {
+  const rowTitle = (opts.titles && opts.titles.statementRow) || DEFAULT_TITLES.statementRow;
   const raw = String(text || '').replace(/\r\n?/g, '\n').trim();
-  if (!raw) return { ok: false, rows: [], skipped: 0, reason: 'الملف فاضي' };
+  if (!raw) return { ok: false, rows: [], skipped: 0, reasonCode: 'emptyFile' };
 
   const lines = raw.split('\n').filter((l) => l.trim());
-  if (!lines.length) return { ok: false, rows: [], skipped: 0, reason: 'الملف فاضي' };
+  if (!lines.length) return { ok: false, rows: [], skipped: 0, reasonCode: 'emptyFile' };
 
   const delimiter = detectDelimiter(lines[0]);
   const firstCells = splitLine(lines[0], delimiter);
@@ -186,7 +192,7 @@ export function parseStatementCsv(text) {
 
     if (hasHeader) {
       const get = (key) => (header[key] !== undefined ? cells[header[key]] || '' : '');
-      title = get('description') || get('type') || 'حركة من الكشف';
+      title = get('description') || get('type') || rowTitle;
       date = get('date');
       const debit = pickAmount(get('debit'));
       const credit = pickAmount(get('credit'));
@@ -210,7 +216,7 @@ export function parseStatementCsv(text) {
       const dateCell = cells.find((c) => /\d{1,4}[\/.-]\d{1,2}[\/.-]\d{1,4}/.test(c));
       const textCells = cells.filter((c) => c && !pickAmount(c));
       date = dateCell || '';
-      title = textCells.sort((a, b) => b.length - a.length)[0] || 'حركة من الكشف';
+      title = textCells.sort((a, b) => b.length - a.length)[0] || rowTitle;
       amount = numbers.length ? numbers[0] : null;
       const joined = cells.join(' ');
       if (INCOME_RULES.test(joined) && !EXPENSE_RULES.test(joined)) type = 'income';
@@ -222,7 +228,7 @@ export function parseStatementCsv(text) {
     }
 
     rows.push({
-      title: (title || 'حركة من الكشف').slice(0, 80),
+      title: (title || rowTitle).slice(0, 80),
       amount,
       type,
       method: pickMethod(`${title} ${type === 'income' ? 'وارد' : ''}`),
@@ -231,12 +237,11 @@ export function parseStatementCsv(text) {
   });
 
   if (!rows.length) {
-    return { ok: false, rows: [], skipped, hasHeader, reason: 'مفيش صفوف فيها مبلغ واضح. اتأكد إن فيه عمود للمبلغ.' };
+    return { ok: false, rows: [], skipped, hasHeader, reasonCode: 'noRows' };
   }
   return { ok: true, rows, skipped, hasHeader, delimiter };
 }
 
-export const SUPPORTED_STATEMENT_FORMATS = 'CSV أو TSV أو نص مفصول بفواصل (بما فيه تصدير Excel بصيغة CSV). مش مدعوم: PDF أو صورة كشف، لأن قراءتهم محتاجة مكتبة PDF/OCR.';
 
 // ── رسائل البنوك والمحافظ (مشاركة من برّه) ────────────────────
 
@@ -291,9 +296,10 @@ function pickMerchant(text) {
  * تحليل نص جاي من «المشاركة» في الموبايل (رسالة بنك/محفظة/إنستاباي).
  * بيرجّع دايماً النص الأصلي عشان المستخدم يعدّل بدل ما يضيع.
  */
-export function parseSharedMessage(text) {
+export function parseSharedMessage(text, opts = {}) {
+  const titles = { ...DEFAULT_TITLES, ...(opts.titles || {}) };
   const raw = String(text || '').trim();
-  const base = parseTransferMessage(raw);
+  const base = parseTransferMessage(raw, opts);
   const amount = base.ok ? base.amount : pickAmount(raw);
   const type = base.type || pickTransferType(raw);
   return {
@@ -304,8 +310,8 @@ export function parseSharedMessage(text) {
     type,
     method: base.method || (type === 'transfer' ? 'transfer' : 'cash'),
     merchant: pickMerchant(raw),
-    title: pickMerchant(raw) || base.title || (type === 'income' ? 'وارد' : type === 'transfer' ? 'تحويل صادر' : 'مصروف'),
+    title: pickMerchant(raw) || base.title || titles[type] || titles.expense,
     date: pickDate(raw),
-    reason: base.ok ? '' : base.reason || 'مفيش مبلغ واضح في النص',
+    reasonCode: base.ok ? '' : base.reasonCode || 'noAmount',
   };
 }

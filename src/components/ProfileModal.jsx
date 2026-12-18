@@ -5,6 +5,7 @@ import { subscribeInstallState, promptInstall, isIOS } from '../lib/pwa';
 import { AVATAR, shrinkImage, canAddImage, formatBytes } from '../lib/images';
 import { downloadReminderIcs, pushKey, supportsPush, REMINDER_HOUR } from '../lib/reminder';
 import Avatar from './Avatar';
+import { useLanguage } from '../i18n';
 
 // ستايل واحد لكل الحقول في الشاشة: نفس الخط، نفس الحواف، نفس المسافات
 const FIELD =
@@ -28,6 +29,7 @@ export default function ProfileModal({
   playSuccessSound,
   showToast,
 }) {
+  const { t } = useLanguage();
   const [editName, setEditName] = useState(session?.name || '');
   const [editBio, setEditBio] = useState(data.profile?.bio || '');
   const [editEmail, setEditEmail] = useState(session?.email || '');
@@ -96,13 +98,13 @@ export default function ProfileModal({
     try {
       const result = await shrinkImage(file, AVATAR);
       if (!canAddImage(data, result.bytes)) {
-        setError(`مساحة الصور قربت تخلص (${formatBytes(result.bytes)} للصورة). امسح صورة قديمة من الملاحظات الأول.`);
+        setError(t('profile.error.imageBudget', { size: formatBytes(result.bytes) }));
         return;
       }
       setData((prev) => ({ ...prev, profile: { ...(prev.profile || {}), avatar: result.dataUrl } }));
-      showToast(`تم تجهيز الصورة (${formatBytes(result.bytes)})`);
+      showToast(t('profile.toast.imageReady', { size: formatBytes(result.bytes) }));
     } catch {
-      setError('تعذر قراءة الصورة، جرب صورة أخرى.');
+      setError(t('profile.error.imageRead'));
     }
   };
 
@@ -123,14 +125,14 @@ export default function ProfileModal({
       playSuccessSound();
       showToast(
         newEmail !== session.email
-          ? 'تم الحفظ وأُرسل رابط تأكيد للبريد الجديد'
-          : 'تم حفظ تعديلات الحساب بنجاح'
+          ? t('profile.toast.savedEmail')
+          : t('profile.toast.saved')
       );
     } catch (err) {
       if (err?.code === 'auth/requires-recent-login') {
-        setError('لتغيير البريد الإلكتروني أو كلمة المرور، أعد تسجيل الدخول ثم حاول مرة أخرى.');
+        setError(t('profile.error.reauth'));
       } else {
-        setError('تعذر تحديث بيانات الحساب. تأكد من صحة البيانات.');
+        setError(t('profile.error.update'));
       }
     } finally {
       setSaving(false);
@@ -150,7 +152,7 @@ export default function ProfileModal({
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-label="الحساب والملف الشخصي"
+        aria-label={t('profile.title')}
         data-testid="profile-sheet"
         className="flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-[28px] bg-card font-sans shadow-2xl outline-none sm:max-h-[88vh]"
       >
@@ -159,14 +161,14 @@ export default function ProfileModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="إغلاق"
+            aria-label={t('profile.close')}
             data-testid="profile-close"
             className="hit rounded-full text-ink-muted transition hover:bg-sand-100 hover:text-ink"
           >
             <X className="h-5 w-5" />
           </button>
           <div className="min-w-0 flex-1 text-right">
-            <h3 className="text-[17px] font-bold text-ink">الحساب والملف الشخصي</h3>
+            <h3 className="text-[17px] font-bold text-ink">{t('profile.title')}</h3>
             <p className="mt-0.5 truncate text-[13px] text-ink-muted">{session?.email}</p>
           </div>
         </div>
@@ -176,7 +178,7 @@ export default function ProfileModal({
           <form onSubmit={saveProfile} className="space-y-4">
             <div className="flex items-center gap-4">
               <label htmlFor="profile-avatar-upload" className="relative cursor-pointer">
-                <span className="sr-only">صورة الملف الشخصي</span>
+                <span className="sr-only">{t('profile.photo')}</span>
                 <Avatar src={avatar} name={session?.name} size={64} rounded="rounded-full" testId="profile-avatar" />
                 <span className="absolute -bottom-1 -left-1 rounded-full bg-ink p-1.5 text-white">
                   <Camera className="h-3 w-3" />
@@ -184,14 +186,14 @@ export default function ProfileModal({
                 <input id="profile-avatar-upload" name="avatar" type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
               </label>
               <div className="min-w-0 text-[13px] leading-relaxed text-ink-muted">
-                اضغط على الصورة لتغييرها.
+                {t('profile.photoHint1')}
                 <br />
-                بنصغّرها ونضغطها قبل الحفظ، فمش بتزوّد حجم حسابك.
+                {t('profile.photoHint2')}
               </div>
             </div>
 
             <div>
-              <label className={LABEL} htmlFor="profile-name">الاسم</label>
+              <label className={LABEL} htmlFor="profile-name">{t('profile.name')}</label>
               <input
                 id="profile-name" name="name" autoComplete="name"
                 type="text"
@@ -202,19 +204,19 @@ export default function ProfileModal({
             </div>
 
             <div>
-              <label className={LABEL} htmlFor="profile-bio">نبذة عنك</label>
+              <label className={LABEL} htmlFor="profile-bio">{t('profile.bio')}</label>
               <textarea
                 id="profile-bio" name="bio"
                 rows={2}
                 value={editBio}
                 onChange={(e) => setEditBio(e.target.value)}
-                placeholder="اكتب هدفك أو معلومة عنك..."
+                placeholder={t('profile.bioPlaceholder')}
                 className={FIELD}
               />
             </div>
 
             <div>
-              <label className={LABEL} htmlFor="profile-email">البريد الإلكتروني</label>
+              <label className={LABEL} htmlFor="profile-email">{t('profile.email')}</label>
               <input
                 id="profile-email" name="email" autoComplete="email"
                 type="email"
@@ -227,7 +229,7 @@ export default function ProfileModal({
             {error && <p className="text-[13px] leading-relaxed text-danger-600">{error}</p>}
 
             <button type="submit" disabled={saving} className={PRIMARY}>
-              {saving ? 'جاري الحفظ...' : 'حفظ التعديلات'}
+              {saving ? t('profile.saving') : t('profile.save')}
             </button>
           </form>
 
@@ -236,25 +238,25 @@ export default function ProfileModal({
           <div>
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-primary-600" />
-              <h4 className={SECTION_TITLE}>كلمة المرور</h4>
+              <h4 className={SECTION_TITLE}>{t('profile.pw.title')}</h4>
             </div>
             <p className={SECTION_TEXT}>
-              أدخل كلمة المرور الحالية. سنرسل رابطًا إلى بريدك الإلكتروني، ولا تتغير كلمة المرور إلا بعد فتح الرابط وتعيين كلمة مرور جديدة.
+              {t('profile.pw.intro')}
             </p>
             <div className="relative mt-3">
-              <label htmlFor="profile-current-password" className="sr-only">كلمة المرور الحالية</label>
+              <label htmlFor="profile-current-password" className="sr-only">{t('profile.pw.current')}</label>
               <input id="profile-current-password" name="currentPassword"
                 type={showCurrent ? 'text' : 'password'}
                 value={currentPassword}
                 onChange={(e) => { setCurrentPassword(e.target.value); setPwNotice(''); }}
-                placeholder="كلمة المرور الحالية"
+                placeholder={t('profile.pw.current')}
                 autoComplete="current-password"
                 className={`${FIELD} pl-12`}
               />
               <button
                 type="button"
                 onClick={() => setShowCurrent((v) => !v)}
-                aria-label={showCurrent ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                aria-label={showCurrent ? t('profile.pw.hide') : t('profile.pw.show')}
                 className="hit absolute left-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-ink-muted transition hover:text-ink"
               >
                 {showCurrent ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -262,7 +264,7 @@ export default function ProfileModal({
             </div>
             {!currentPassword && (
               <p className="mt-2 text-[12px] text-ink-muted" data-testid="pw-hint">
-                أدخل كلمة المرور الحالية لتفعيل زر الإرسال.
+                {t('profile.pw.hint')}
               </p>
             )}
             <button
@@ -275,18 +277,18 @@ export default function ProfileModal({
                 try {
                   const sentTo = await requestPasswordChangeWithEmailConfirmation(currentPassword);
                   setCurrentPassword('');
-                  setPwNotice(`أُرسلت رسالة تأكيد إلى ${sentTo}. افتح الرابط لتعيين كلمة مرور جديدة.`);
+                  setPwNotice(t('profile.pw.sent', { email: sentTo }));
                   playSuccessSound();
                 } catch (err) {
                   const code = err?.code || '';
                   if (code === 'app/google-account') {
-                    setError('لتغيير كلمة المرور، انتقل إلى حساب Google الذي تستخدمه لتسجيل الدخول.');
+                    setError(t('profile.pw.googleAccount'));
                   } else if (code.includes('wrong-password') || code.includes('invalid-credential')) {
-                    setError('كلمة المرور الحالية غير صحيحة.');
+                    setError(t('profile.pw.wrong'));
                   } else if (code.includes('too-many-requests')) {
-                    setError('توقّفت المحاولات مؤقتًا. حاول مرة أخرى بعد قليل.');
+                    setError(t('profile.pw.throttled'));
                   } else {
-                    setError('تعذّر بدء تغيير كلمة المرور. حاول مرة أخرى.');
+                    setError(t('profile.pw.failed'));
                   }
                 } finally {
                   setPwBusy(false);
@@ -294,7 +296,7 @@ export default function ProfileModal({
               }}
               className={`${SECONDARY} mt-3`}
             >
-              {pwBusy ? 'جارٍ الإرسال…' : 'أرسل التأكيد'}
+              {pwBusy ? t('profile.pw.sending') : t('profile.pw.send')}
             </button>
             {pwNotice && (
               <p className="mt-3 text-[13px] leading-relaxed text-primary-700">{pwNotice}</p>
@@ -307,29 +309,32 @@ export default function ProfileModal({
           <div data-testid="reminder-card">
             <div className="flex items-center gap-2">
               <Bell className="h-4 w-4 text-primary-600" />
-              <h4 className={SECTION_TITLE}>تذكير يومي</h4>
+              <h4 className={SECTION_TITLE}>{t('profile.rem.title')}</h4>
             </div>
             <p className={SECTION_TEXT}>
-              تذكير الساعة {REMINDER_HOUR - 12} مساءً إنك تفتح مَسار وتسجّل يومك.
+              {t('profile.rem.intro', { hour: REMINDER_HOUR - 12 })}
             </p>
             <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-line bg-sand-50 px-3 py-2.5">
               <div className="min-w-0">
-                <div className="text-[13px] font-bold text-ink">تنبيه والتطبيق مقفول</div>
-                <div className="text-[11px] leading-relaxed text-ink-muted">{pushKey() ? 'مفتاح FCM متسجّل' : 'محتاج مفتاح FCM من Firebase'}</div>
+                <div className="text-[13px] font-bold text-ink">{t('profile.rem.push')}</div>
+                <div className="text-[11px] leading-relaxed text-ink-muted">{pushKey() ? t('profile.rem.keyOk') : t('profile.rem.keyMissing')}</div>
               </div>
-              <button type="button" role="switch" aria-checked="false" disabled={!pushKey() || !supportsPush()} aria-describedby="reminder-push-note" data-testid="reminder-push-toggle" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line-strong bg-card px-3 text-xs font-bold text-ink-muted disabled:opacity-60">
+              <button type="button" role="switch" aria-checked="false" disabled={!pushKey() || !supportsPush()} aria-describedby="reminder-setup-note" data-testid="reminder-push-toggle" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line-strong bg-card px-3 text-xs font-bold text-ink-muted disabled:opacity-60">
                 <span className="h-4 w-7 rounded-full bg-sand-100"><span className="block h-4 w-4 rounded-full bg-ink-muted/40" /></span>
-                مقفول
+                {t('profile.rem.off')}
               </button>
             </div>
-            <p id="reminder-push-note" className={SECTION_TEXT}>
-              التنبيه والتطبيق مقفول بيحتاج Push. الخطوة اللي عليك في Firebase: Project settings ← Cloud Messaging ← Web Push certificates ← Generate key pair، وبعدها المفتاح يتسجّل في إعدادات البناء باسم VITE_FCM_VAPID_KEY. الجدولة نفسها محتاجة Cloud Function على السيرفر، وده مش متعمل.
-            </p>
-            <button type="button" data-testid="reminder-ics" onClick={() => { downloadReminderIcs(); playSuccessSound?.(); }} className={`${SECONDARY} mt-3`}>
-              <span className="inline-flex items-center justify-center gap-2"><CalendarPlus className="h-4 w-4" />أضف تذكير {REMINDER_HOUR - 12} مساءً للتقويم</span>
+            <details className="mt-2 rounded-xl border border-line bg-card px-3 py-2">
+              <summary id="reminder-setup-note" className="cursor-pointer text-[12px] font-bold text-ink-muted">{t('profile.rem.setup')}</summary>
+              <p className={SECTION_TEXT}>
+                {t('profile.rem.setupBody')}
+              </p>
+            </details>
+            <button type="button" data-testid="reminder-ics" onClick={() => { downloadReminderIcs({ text: { summary: t('ics.summary'), description: t('ics.description') } }); playSuccessSound?.(); }} className={`${SECONDARY} mt-3`}>
+              <span className="inline-flex items-center justify-center gap-2"><CalendarPlus className="h-4 w-4" />{t('profile.rem.ics', { hour: REMINDER_HOUR - 12 })}</span>
             </button>
             <p className={SECTION_TEXT}>
-              دي الطريقة اللي بتشتغل والتطبيق مقفول: التقويم بينبّهك بنفسه، من غير نت ومن غير أي مفتاح.
+              {t('profile.rem.icsNote')}
             </p>
           </div>
 
@@ -339,12 +344,12 @@ export default function ProfileModal({
               <div data-testid="install-card">
                 <div className="flex items-center gap-2">
                   <Smartphone className="h-4 w-4 text-primary-600" />
-                  <h4 className={SECTION_TITLE}>ثبّت التطبيق</h4>
+                  <h4 className={SECTION_TITLE}>{t('profile.install.title')}</h4>
                 </div>
                 {install.canInstall ? (
                   <>
                     <p className={SECTION_TEXT}>
-                      خلي مَسار على شاشة موبايلك، يفتح على طول من غير متصفح وبدون نت.
+                      {t('profile.install.intro')}
                     </p>
                     <button
                       type="button"
@@ -352,34 +357,34 @@ export default function ProfileModal({
                       onClick={async () => {
                         const result = await promptInstall();
                         if (result === 'accepted') {
-                          setInstallNote('تم التثبيت، هتلاقي مَسار على شاشة موبايلك.');
+                          setInstallNote(t('profile.install.done'));
                           playSuccessSound?.();
                         } else if (result === 'dismissed') {
-                          setInstallNote('ممكن تثبّته في أي وقت من هنا.');
+                          setInstallNote(t('profile.install.later'));
                         } else {
-                          setInstallNote('التثبيت مش متاح دلوقتي، جرّب من قائمة المتصفح.');
+                          setInstallNote(t('profile.install.unavailable'));
                         }
                       }}
                       className={`${PRIMARY} mt-3`}
                     >
-                      ثبّت التطبيق
+                      {t('profile.install.title')}
                     </button>
                   </>
                 ) : (
                   <>
-                    <p className={SECTION_TEXT}>على الآيفون التثبيت بيتم من سفاري في خطوتين:</p>
+                    <p className={SECTION_TEXT}>{t('profile.install.ios')}</p>
                     <ol className="mt-2 space-y-1.5 text-[13px] leading-relaxed text-ink">
                       <li className="flex items-start gap-1.5">
                         <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary-600 text-[10px] font-bold text-white">1</span>
                         <span className="flex items-center gap-1">
-                          دوس زرار المشاركة
+                          {t('profile.install.step1a')}
                           <Share className="h-3.5 w-3.5 text-primary-700" />
-                          اللي تحت في سفاري.
+                          {t('profile.install.step1b')}
                         </span>
                       </li>
                       <li className="flex items-start gap-1.5">
                         <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary-600 text-[10px] font-bold text-white">2</span>
-                        <span>اختار «إضافة إلى الشاشة الرئيسية».</span>
+                        <span>{t('profile.install.step2')}</span>
                       </li>
                     </ol>
                   </>

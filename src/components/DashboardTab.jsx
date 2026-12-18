@@ -4,8 +4,10 @@ import QuickCapture from './QuickCapture';
 import TaskList from './TaskList';
 import { DayCard } from './ActivityCards';
 import { habitDoneOn } from '../lib/activity';
+import { useLanguage, displayTime } from '../i18n';
 
 export default function DashboardTab({ ctx }) {
+  const { t, locale, lang } = useLanguage();
   const {
     data,
     setActiveTab,
@@ -42,7 +44,7 @@ export default function DashboardTab({ ctx }) {
             <div className="h-10 animate-pulse rounded-xl bg-sand-100" />
           </div>
         ))}
-        <p className="text-center text-[11px] text-ink-muted">بنجهّز بياناتك…</p>
+        <p className="text-center text-[11px] text-ink-muted">{t('dash.loading')}</p>
       </div>
     );
   }
@@ -88,14 +90,14 @@ export default function DashboardTab({ ctx }) {
         <CalendarRange className="h-4 w-4 shrink-0 text-primary-600" />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between">
-            <span className="text-[11px] font-bold text-ink">إنجاز الأسبوع</span>
+            <span className="text-[11px] font-bold text-ink">{t('dash.weekProgress')}</span>
             <span className="text-sm font-extrabold text-primary-700">{weekPercent===null?"—":`${weekPercent}%`}</span>
           </div>
           <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-sand-100">
             <div className="h-full rounded-full bg-primary-500" style={{ width: `${weekPercent===null?"—":`${weekPercent}%`}` }} />
           </div>
         </div>
-        <ArrowLeft className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
+        <ArrowLeft className="h-3.5 w-3.5 shrink-0 text-ink-muted ltr:rotate-180" />
       </button>
 
       {/* 1) مهام النهاردة */}
@@ -103,10 +105,10 @@ export default function DashboardTab({ ctx }) {
         <div className="mb-2 flex items-center justify-between">
           <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
             <Target className="h-4 w-4 text-primary-600" />
-            أهم مهام النهاردة
+            {t('dash.topTasks')}
           </h3>
           <button onClick={() => setActiveTab('work')} className="flex items-center gap-1 text-[11px] font-semibold text-primary-700 hover:underline">
-            كل المهام <ArrowLeft className="h-3 w-3" />
+            {t('dash.allTasks')} <ArrowLeft className="h-3 w-3 ltr:rotate-180" />
           </button>
         </div>
         <TaskList
@@ -117,7 +119,7 @@ export default function DashboardTab({ ctx }) {
           compact
           compactLimit={3}
           onlyGroups={['overdue', 'today']}
-          emptyHint="مفيش مهام النهاردة. اضغط «مهمة» واكتب واحدة."
+          emptyHint={t('dash.noTasks')}
         />
       </div>
 
@@ -126,15 +128,15 @@ export default function DashboardTab({ ctx }) {
         <div className="mb-3 flex items-center justify-between">
           <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
             <CheckCircle2 className="h-4 w-4 text-primary-600" />
-            أهم عاداتك
+            {t('dash.topHabits')}
           </h3>
           <button onClick={() => setActiveTab('habits')} className="flex items-center gap-1 text-[11px] font-semibold text-primary-700 hover:underline">
-            العادات ({todayHabitsDone}/{(data.habits || []).length}) <ArrowLeft className="h-3 w-3" />
+            {t('dash.habitsCount',{done:todayHabitsDone,total:(data.habits || []).length})} <ArrowLeft className="h-3 w-3 ltr:rotate-180" />
           </button>
         </div>
         {rankedHabits.length === 0 ? (
           <div className="rounded-xl border border-dashed border-primary-300 bg-primary-50/60 p-4 text-center text-xs font-bold text-primary-800">
-            ضيف أول عادة من تاب «عاداتي»
+            {t('dash.addHabit')}
           </div>
         ) : (
           <div className="space-y-2">
@@ -159,12 +161,12 @@ export default function DashboardTab({ ctx }) {
                         {h.title}
                       </div>
                       <div className="text-[11px] text-ink-muted">
-                        {h.time || 'أي وقت'} • {habitStreaks[h.id]?.count || 0} يوم استمرار
+                        {displayTime(h.time, lang) || t('dash.anyTime')} • {t('dash.streakDays',{n:habitStreaks[h.id]?.count || 0})}
                       </div>
                     </div>
                   </div>
                   <span className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold ${done ? 'bg-primary-100 text-primary-700' : 'bg-primary-600 text-white'}`}>
-                    {done ? 'تمت' : 'تم'}
+                    {done ? t('matrix.done') : t('dash.markDone')}
                   </span>
                 </button>
               );
@@ -178,20 +180,20 @@ export default function DashboardTab({ ctx }) {
         <div className="mb-2 flex items-center justify-between">
           <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
             <Wallet className="h-4 w-4 text-primary-600" />
-            فلوس شهر {selectedMonth}
+            {t('dash.moneyMonth',{month:selectedMonth})}
           </h3>
           <button onClick={() => setActiveTab('finance')} className="flex items-center gap-1 text-[11px] font-semibold text-primary-700 hover:underline">
-            التفاصيل <ArrowLeft className="h-3 w-3" />
+            {t('dash.details')} <ArrowLeft className="h-3 w-3 ltr:rotate-180" />
           </button>
         </div>
         <div className="flex items-baseline gap-2">
           <span className="text-3xl font-extrabold text-ink">
-            {Number(financeSummary?.balance || 0).toLocaleString('ar-EG-u-nu-latn')}
+            {Number(financeSummary?.balance || 0).toLocaleString(locale)}
           </span>
-          <span className="text-xs text-ink-muted">ج.م رصيد</span>
+          <span className="text-xs text-ink-muted">{t('dash.balanceUnit')}</span>
         </div>
         <p className="mt-1 text-[11px] text-ink-muted">
-          صرفت {monthExpenses.toLocaleString('ar-EG-u-nu-latn')} ج.م الشهر ده
+          {t('dash.spent',{amount:monthExpenses.toLocaleString(locale)})}
         </p>
       </div>
     </div>

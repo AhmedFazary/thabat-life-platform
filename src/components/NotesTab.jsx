@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { StickyNote, Pencil, Trash2, Check, X, Search, ImagePlus, Camera } from 'lucide-react';
+import { useLanguage } from '../i18n';
 import { NOTE_PHOTO, shrinkImage, canAddImage, formatBytes, documentImageBytes, IMAGE_BUDGET_BYTES } from '../lib/images';
 
 // صور الملاحظات بتتصغر وتتضغط في lib/images قبل الحفظ
 export default function NotesTab({ ctx }) {
   const { data, addNote, updateNote, deleteNote, showToast, playSuccessSound } = ctx;
+  const { t, locale } = useLanguage();
   const [editingId, setEditingId] = useState(null);
   const [draft, setDraft] = useState('');
   const [draftPhoto, setDraftPhoto] = useState('');
@@ -20,7 +22,7 @@ export default function NotesTab({ ctx }) {
   const formatDate = (iso) => {
     if (!iso) return '';
     try {
-      return new Date(iso).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' });
+      return new Date(iso).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' });
     } catch {
       return '';
     }
@@ -36,14 +38,14 @@ export default function NotesTab({ ctx }) {
       const replacing = target === 'new' ? newPhoto : draftPhoto;
       const withoutOld = replacing ? { ...data, notes: (data.notes || []).map((n) => ({ ...n, photo: '' })) } : data;
       if (!canAddImage(withoutOld, result.bytes)) {
-        showToast(`مساحة الصور قربت تخلص (${formatBytes(IMAGE_BUDGET_BYTES)} لكل الحساب). امسح صورة قديمة الأول.`);
+        showToast(t('notes.photoBudget', {size: formatBytes(IMAGE_BUDGET_BYTES)}));
         return;
       }
       if (target === 'new') setNewPhoto(result.dataUrl);
       else setDraftPhoto(result.dataUrl);
-      showToast(`الصورة اتجهزت (${formatBytes(result.bytes)})`);
+      showToast(t('notes.photoReady', {size: formatBytes(result.bytes)}));
     } catch {
-      showToast('تعذر قراءة الصورة، جرب صورة تانية');
+      showToast(t('notes.photoFailed'));
     } finally {
       setBusy(false);
     }
@@ -51,25 +53,25 @@ export default function NotesTab({ ctx }) {
 
   const submitNew = () => {
     if (!newText.trim() && !newPhoto) {
-      showToast('اكتب حاجة أو ضيف صورة الأول');
+      showToast(t('notes.needText'));
       return;
     }
     addNote(newText, newPhoto);
     setNewText('');
     setNewPhoto('');
     playSuccessSound();
-    showToast('اتحفظت الملاحظة');
+    showToast(t('notes.saved'));
   };
 
   const saveEdit = (n) => {
     if (!draft.trim() && !draftPhoto) {
-      showToast('الملاحظة مينفعش تبقى فاضية');
+      showToast(t('notes.emptyNotAllowed'));
       return;
     }
     updateNote(n.id, draft, draftPhoto);
     setEditingId(null);
     setDraftPhoto('');
-    showToast('تم تعديل الملاحظة');
+    showToast(t('notes.updated'));
   };
 
   return (
@@ -78,7 +80,7 @@ export default function NotesTab({ ctx }) {
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <StickyNote className="h-5 w-5 text-accent-600" />
-            <h2 className="text-base font-bold text-ink">الملاحظات</h2>
+            <h2 className="text-base font-bold text-ink">{t('notes.title')}</h2>
             <span className="rounded-full bg-accent-50 px-2 py-0.5 text-[11px] font-bold text-accent-700">
               {(data.notes || []).length}
             </span>
@@ -89,7 +91,7 @@ export default function NotesTab({ ctx }) {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="ابحث في ملاحظاتك..."
+              placeholder={t('notes.searchPlaceholder')}
               className="w-32 rounded-xl border border-line-strong py-1.5 pr-8 pl-2 text-xs sm:w-44"
             />
           </div>
@@ -101,8 +103,8 @@ export default function NotesTab({ ctx }) {
             rows={2}
             value={newText}
             onChange={(e) => setNewText(e.target.value)}
-            placeholder="اكتب ملاحظة..."
-            aria-label="اكتب ملاحظة"
+            placeholder={t('notes.writePlaceholder')}
+            aria-label={t('notes.writeAria')}
             className="w-full resize-none rounded-lg border border-line bg-card px-3 py-2 text-sm focus:border-primary-500 focus:outline-none"
           />
           {newPhoto && (
@@ -110,7 +112,7 @@ export default function NotesTab({ ctx }) {
               <img src={newPhoto} alt="" className="h-24 w-24 rounded-lg object-cover" />
               <button
                 onClick={() => setNewPhoto('')}
-                aria-label="شيل الصورة"
+                aria-label={t('notes.removePhoto')}
                 className="absolute -left-1 -top-1 rounded-full bg-ink p-1 text-white"
               >
                 <X className="h-3 w-3" />
@@ -120,7 +122,7 @@ export default function NotesTab({ ctx }) {
           <div className="mt-2 flex items-center gap-2">
             <label className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-line-strong bg-card px-3 py-1.5 text-xs font-medium text-ink">
               <ImagePlus className="h-4 w-4 text-primary-600" />
-              صورة
+              {t('notes.photo')}
               <input type="file" accept="image/*" onChange={(e) => pickPhoto(e, 'new')} className="hidden" />
             </label>
             <button
@@ -128,12 +130,12 @@ export default function NotesTab({ ctx }) {
               disabled={busy || (!newText.trim() && !newPhoto)}
               className="mr-auto flex items-center gap-1 rounded-xl bg-primary-600 px-4 py-1.5 text-xs font-bold text-white disabled:opacity-50"
             >
-              <Check className="h-3.5 w-3.5" /> أضف الملاحظة
+              <Check className="h-3.5 w-3.5" /> {t('notes.add')}
             </button>
           </div>
           {documentImageBytes(data) > 0 && (
             <p className="mt-2 text-[11px] text-ink-muted" data-testid="photo-budget">
-              صورك: {formatBytes(documentImageBytes(data))} من {formatBytes(IMAGE_BUDGET_BYTES)}
+              {t('notes.photoUsage', {used: formatBytes(documentImageBytes(data)), total: formatBytes(IMAGE_BUDGET_BYTES)})}
             </p>
           )}
         </div>
@@ -141,7 +143,7 @@ export default function NotesTab({ ctx }) {
 
       {notes.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-line-strong bg-card p-8 text-center text-sm text-ink-muted">
-          مفيش ملاحظات لسه. اكتب واحدة من فوق، أو من الكتابة السريعة في الرئيسية.
+          {t('notes.empty')}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -152,28 +154,28 @@ export default function NotesTab({ ctx }) {
                   <textarea
                     rows={4}
                     value={draft}
-                    aria-label="تعديل نص الملاحظة"
+                    aria-label={t('notes.editText')}
                     onChange={(e) => setDraft(e.target.value)}
                     className="w-full rounded-xl border border-line-strong px-3 py-2 text-sm"
                   />
                   {draftPhoto && (
                     <div className="relative inline-block">
                       <img src={draftPhoto} alt="" className="h-24 w-24 rounded-lg object-cover" />
-                      <button onClick={() => setDraftPhoto('')} aria-label="شيل الصورة" className="absolute -left-1 -top-1 rounded-full bg-ink p-1 text-white">
+                      <button onClick={() => setDraftPhoto('')} aria-label={t('notes.removePhoto')} className="absolute -left-1 -top-1 rounded-full bg-ink p-1 text-white">
                         <X className="h-3 w-3" />
                       </button>
                     </div>
                   )}
                   <div className="flex flex-wrap items-center gap-2">
                     <button onClick={() => saveEdit(n)} className="flex items-center gap-1 rounded-xl bg-primary-600 px-3 py-1.5 text-xs font-bold text-white">
-                      <Check className="h-3.5 w-3.5" /> حفظ
+                      <Check className="h-3.5 w-3.5" /> {t('common.save')}
                     </button>
                     <label className="flex cursor-pointer items-center gap-1 rounded-xl border border-line px-3 py-1.5 text-xs text-ink-muted">
-                      <Camera className="h-3.5 w-3.5" /> {draftPhoto ? 'غيّر الصورة' : 'صورة'}
+                      <Camera className="h-3.5 w-3.5" /> {draftPhoto ? t('notes.changePhoto') : t('notes.photo')}
                       <input type="file" accept="image/*" onChange={(e) => pickPhoto(e, 'edit')} className="hidden" />
                     </label>
                     <button onClick={() => { setEditingId(null); setDraftPhoto(''); }} className="flex items-center gap-1 rounded-xl border border-line px-3 py-1.5 text-xs text-ink-muted">
-                      <X className="h-3.5 w-3.5" /> إلغاء
+                      <X className="h-3.5 w-3.5" /> {t('common.cancel')}
                     </button>
                   </div>
                 </div>
@@ -198,7 +200,7 @@ export default function NotesTab({ ctx }) {
                           setDraft(n.text || '');
                           setDraftPhoto(n.photo || '');
                         }}
-                        aria-label="تعديل الملاحظة"
+                        aria-label={t('notes.edit')}
                         className="hit rounded-lg text-ink-muted hover:bg-sand-100 hover:text-primary-600"
                       >
                         <Pencil className="h-4 w-4" />
@@ -206,9 +208,9 @@ export default function NotesTab({ ctx }) {
                       <button
                         onClick={() => {
                           deleteNote(n.id);
-                          showToast('تم حذف الملاحظة');
+                          showToast(t('notes.deleted'));
                         }}
-                        aria-label="حذف الملاحظة"
+                        aria-label={t('notes.delete')}
                         className="hit rounded-lg text-ink-muted hover:bg-danger-50 hover:text-danger-600"
                       >
                         <Trash2 className="h-4 w-4" />

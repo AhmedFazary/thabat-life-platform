@@ -19,7 +19,7 @@ export function pushKey() {
 const pad = (n) => String(n).padStart(2, '0');
 const stamp = (d) => `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`;
 
-export function reminderIcs({hour = REMINDER_HOUR, from = new Date()} = {}) {
+export function reminderIcs({hour = REMINDER_HOUR, from = new Date(), text = {}} = {}) {
   const first = new Date(from);
   first.setDate(first.getDate() + 1);
   first.setHours(hour, 0, 0, 0);
@@ -35,21 +35,21 @@ export function reminderIcs({hour = REMINDER_HOUR, from = new Date()} = {}) {
     `DTSTART:${local}`,
     'DURATION:PT10M',
     'RRULE:FREQ=DAILY',
-    'SUMMARY:سجّل يومك في مَسار',
-    'DESCRIPTION:افتح مَسار وعلّم اللي عملته النهاردة.',
+    `SUMMARY:${text.summary || 'سجّل يومك في مَسار'}`,
+    `DESCRIPTION:${text.description || 'افتح مَسار وعلّم اللي عملته النهاردة.'}`,
     'BEGIN:VALARM',
     'TRIGGER:PT0M',
     'ACTION:DISPLAY',
-    'DESCRIPTION:سجّل يومك في مَسار',
+    `DESCRIPTION:${text.summary || 'سجّل يومك في مَسار'}`,
     'END:VALARM',
     'END:VEVENT',
     'END:VCALENDAR',
   ].join('\r\n');
 }
 
-export function downloadReminderIcs({hour = REMINDER_HOUR, from = new Date()} = {}) {
+export function downloadReminderIcs({hour = REMINDER_HOUR, from = new Date(), text = {}} = {}) {
   if (typeof document === 'undefined') return false;
-  const blob = new Blob([reminderIcs({hour, from})], {type:'text/calendar;charset=utf-8'});
+  const blob = new Blob([reminderIcs({hour, from, text})], {type:'text/calendar;charset=utf-8'});
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;

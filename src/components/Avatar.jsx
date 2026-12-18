@@ -1,11 +1,13 @@
 import React from 'react';
+import { useLanguage } from '../i18n';
 
 /**
  * صورة الحساب: لو فيه صورة (مرفوعة أو من جوجل) بتظهر، ولو مفيش بتظهر أول حرف
  * من الاسم أبيض على دايرة خضراء — مش مربع فاضي.
  */
 export default function Avatar({ src, name, size = 44, rounded = 'rounded-xl', className = '', testId = 'avatar' }) {
-  const letter = (name || '').trim().charAt(0) || 'أ';
+  const { t } = useLanguage();
+  const letter = (name || '').trim().charAt(0) || t('avatar.fallback');
   return (
     <div
       data-testid={testId}

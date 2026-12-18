@@ -1,16 +1,16 @@
 import React, { useState } from 'react';
 import { Sparkles, Check, X } from 'lucide-react';
 import { normalizeArabicDigits } from '../constants/data';
+import { useLanguage } from '../i18n';
 
 export const CAPTURE_TYPES = [
-  { id: 'task', label: 'مهمة' },
-  { id: 'habit', label: 'عادة' },
-  { id: 'expense', label: 'مصروف' },
-  { id: 'goal', label: 'هدف' },
-  { id: 'note', label: 'ملاحظة' },
+  { id: 'task', labelKey: 'capture.type.task' },
+  { id: 'habit', labelKey: 'capture.type.habit' },
+  { id: 'expense', labelKey: 'capture.type.expense' },
+  { id: 'goal', labelKey: 'capture.type.goal' },
+  { id: 'note', labelKey: 'capture.type.note' },
 ];
 
-const LABEL = CAPTURE_TYPES.reduce((acc, t) => ({ ...acc, [t.id]: t.label }), {});
 
 const PREFIX_MAP = {
   'مهمة': 'task',
@@ -21,6 +21,13 @@ const PREFIX_MAP = {
   'هدف': 'goal',
   'ملاحظة': 'note',
   'نوتة': 'note',
+  task: 'task',
+  todo: 'task',
+  habit: 'habit',
+  expense: 'expense',
+  spent: 'expense',
+  goal: 'goal',
+  note: 'note',
 };
 
 export function extractAmount(text) {
@@ -37,16 +44,16 @@ export function guessCapture(raw) {
   if (!text) return { type: 'note', text: '', amount: null };
 
   const prefixed = text.match(/^\s*(\S+?)\s*[:：]\s*(.+)$/);
-  if (prefixed && PREFIX_MAP[prefixed[1]]) {
+  if (prefixed && PREFIX_MAP[prefixed[1].toLowerCase()]) {
     const body = prefixed[2].trim();
-    return { type: PREFIX_MAP[prefixed[1]], text: body, amount: extractAmount(body) };
+    return { type: PREFIX_MAP[prefixed[1].toLowerCase()], text: body, amount: extractAmount(body) };
   }
 
   const amount = extractAmount(text);
-  const moneyWord = /جنيه|ج\.م|جنية|ريال|دولار|يورو|egp|usd|sar|aed|دفعت|صرفت|اشتريت|شريت|فاتورة|مصروف|مصاريف|حساب|تمن|بتمن|كلفني|حولت/i;
-  const goalWord = /هدفي|هدف|عايز أوصل|عاوز أوصل|أوصل لـ|اوصل ل|أخطط|خطط ل|بحلم|نفسي أوصل/i;
-  const habitWord = /عادة|كل يوم|يومي|يومياً|يوميا|كل أسبوع|أسبوعياً|اسبوعيا|كل صباح|كل ليلة|بشرب|بقرأ|بروح الجيم/i;
-  const taskWord = /مهمة|لازم|ضروري|اعمل|أعمل|أعمل|أكمل|اكمل|خلص|أخلص|راجع|ذاكر|اتصل|أبعت|ابعت|روح|احجز|أحجز|اشتري|سلّم|سلم|فكّرني|فكرني/i;
+  const moneyWord = /جنيه|ج\.م|جنية|ريال|دولار|يورو|egp|usd|sar|aed|دفعت|صرفت|اشتريت|شريت|فاتورة|مصروف|مصاريف|حساب|تمن|بتمن|كلفني|حولت|spent|paid|bought|bill|cost|expense|pounds/i;
+  const goalWord = /هدفي|هدف|عايز أوصل|عاوز أوصل|أوصل لـ|اوصل ل|أخطط|خطط ل|بحلم|نفسي أوصل|my goal|i want to reach|i dream/i;
+  const habitWord = /عادة|كل يوم|يومي|يومياً|يوميا|كل أسبوع|أسبوعياً|اسبوعيا|كل صباح|كل ليلة|بشرب|بقرأ|بروح الجيم|every day|daily|every morning|every night|every week|habit/i;
+  const taskWord = /مهمة|لازم|ضروري|اعمل|أعمل|أعمل|أكمل|اكمل|خلص|أخلص|راجع|ذاكر|اتصل|أبعت|ابعت|روح|احجز|أحجز|اشتري|سلّم|سلم|فكّرني|فكرني|must|need to|call|email|book|buy|finish|review|submit|remind me/i;
 
   if (amount && moneyWord.test(text)) return { type: 'expense', text, amount };
   if (goalWord.test(text)) return { type: 'goal', text, amount: null };
@@ -60,6 +67,8 @@ export default function QuickCapture({ addQuickItem, removeQuickItem, showToast,
   const [text, setText] = useState('');
   const [last, setLast] = useState(null);
   // لو المستخدم ناوى يحوّلها لمصروف ومفيش مبلغ، بنسأله عليه بدل ما نسجّل صفر
+  const { t } = useLanguage();
+  const LABEL = CAPTURE_TYPES.reduce((acc, item) => ({ ...acc, [item.id]: t(item.labelKey) }), {});
   const [pendingExpense, setPendingExpense] = useState(null);
   const [expenseAmount, setExpenseAmount] = useState('');
 
@@ -73,7 +82,7 @@ export default function QuickCapture({ addQuickItem, removeQuickItem, showToast,
     setLast({ id, ...guess });
     setText('');
     playSuccessSound();
-    showToast(`اتحفظت في ${LABEL[guess.type]}`);
+    showToast(t('capture.saved', { type: LABEL[guess.type] }));
   };
 
   const reassign = (type) => {
@@ -88,13 +97,13 @@ export default function QuickCapture({ addQuickItem, removeQuickItem, showToast,
     const id = addQuickItem(type, last.text, last.amount);
     setLast({ ...last, id, type });
     playSuccessSound();
-    showToast(`اتنقلت لـ ${LABEL[type]}`);
+    showToast(t('capture.moved', { type: LABEL[type] }));
   };
 
   const confirmExpenseMove = () => {
     const amount = Number(String(expenseAmount).replace(/[^0-9.]/g, ''));
     if (!Number.isFinite(amount) || amount <= 0) {
-      showToast('اكتب مبلغ أكبر من صفر');
+      showToast(t('capture.amountPositive'));
       return;
     }
     removeQuickItem(last.type, last.id);
@@ -103,7 +112,7 @@ export default function QuickCapture({ addQuickItem, removeQuickItem, showToast,
     setPendingExpense(null);
     setExpenseAmount('');
     playSuccessSound();
-    showToast('اتحفظت في مصروف');
+    showToast(t('capture.savedExpense'));
   };
 
   return (
@@ -115,8 +124,8 @@ export default function QuickCapture({ addQuickItem, removeQuickItem, showToast,
             type="text"
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="اكتب أي حاجة: مهمة، عادة، مصروف، هدف، أو ملاحظة..."
-            aria-label="كتابة سريعة"
+            placeholder={t('capture.placeholder')}
+            aria-label={t('capture.aria')}
             className="w-full rounded-xl border border-line-strong py-2 pr-9 pl-3 text-sm focus:border-primary-500 focus:outline-none"
           />
         </div>
@@ -125,14 +134,14 @@ export default function QuickCapture({ addQuickItem, removeQuickItem, showToast,
           disabled={!text.trim()}
           className="whitespace-nowrap rounded-xl bg-primary-600 px-4 py-2 text-sm font-bold text-white hover:bg-primary-500 disabled:opacity-50"
         >
-          سجّل
+          {t('capture.submit')}
         </button>
       </form>
 
       {last && (
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-line pt-2.5">
           <span className="text-[11px] font-medium text-ink-muted">
-            اتحفظت في {LABEL[last.type]} — غلط؟
+            {t('capture.wrong', { type: LABEL[last.type] })}
           </span>
           {pendingExpense && (
             <span className="flex w-full items-center gap-1.5 rounded-xl bg-accent-50 p-2">
@@ -141,8 +150,8 @@ export default function QuickCapture({ addQuickItem, removeQuickItem, showToast,
                 inputMode="decimal"
                 value={expenseAmount}
                 onChange={(e) => setExpenseAmount(e.target.value)}
-                placeholder="المبلغ؟"
-                aria-label="مبلغ المصروف"
+                placeholder={t('capture.amountQ')}
+                aria-label={t('capture.amountAria')}
                 className="w-24 rounded-lg border border-accent-200 px-2 py-1 text-[11px]"
               />
               <button
@@ -150,31 +159,31 @@ export default function QuickCapture({ addQuickItem, removeQuickItem, showToast,
                 onClick={confirmExpenseMove}
                 className="rounded-lg bg-accent-700 px-2.5 py-1 text-[11px] font-bold text-white"
               >
-                سجّل المصروف
+                {t('capture.recordExpense')}
               </button>
               <button
                 type="button"
                 onClick={() => { setPendingExpense(null); setExpenseAmount(''); }}
                 className="rounded-lg border border-accent-200 px-2 py-1 text-[11px] text-accent-700"
               >
-                إلغاء
+                {t('common.cancel')}
               </button>
             </span>
           )}
-          {!pendingExpense && CAPTURE_TYPES.filter((t) => t.id !== last.type).map((t) => (
+          {!pendingExpense && CAPTURE_TYPES.filter((item) => item.id !== last.type).map((item) => (
             <button
-              key={t.id}
+              key={item.id}
               type="button"
-              onClick={() => reassign(t.id)}
+              onClick={() => reassign(item.id)}
               className="rounded-lg border border-line bg-sand-50 px-2 py-1 text-[11px] font-medium text-ink hover:border-primary-400 hover:text-primary-700"
             >
-              {t.label}
+              {t(item.labelKey)}
             </button>
           ))}
           <button
             type="button"
             onClick={() => setLast(null)}
-            aria-label="تمام"
+            aria-label={t('capture.done')}
             className="mr-auto rounded-lg p-1 text-primary-600 hover:bg-primary-50"
           >
             <Check className="h-4 w-4" />

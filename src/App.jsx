@@ -20,7 +20,8 @@ import {
   getTodayDayId,
   getTodayDateKey,
   getCurrentMonthKey,
-  getDailyTip,
+  getDailyTipFor,
+  FULL_RIDDLES_EN_BY_LEVEL,
   normalizeArabicDigits,
   generateSmartGoalSteps,
   createEmptyUserData,
@@ -30,6 +31,7 @@ import ProfileModal from './components/ProfileModal';
 import SharedExpenseSheet from './components/SharedExpenseSheet';
 import { parseSharedMessage } from './lib/financeParse';
 import { summaryForMonth, financeChartRows, changeTransaction, ledgerDate } from './lib/financeLedger';
+import { useLanguage } from './i18n';
 import DashboardTab from './components/DashboardTab';
 import FlipClock from './components/FlipClock';
 import Avatar from './components/Avatar';
@@ -69,6 +71,7 @@ function writeCachedSnapshot(uid, snapshot) {
 }
 
 export default function App() {
+  const {t, dir: layoutDir, lang, locale, toggle: toggleLanguage} = useLanguage();
   const [session, setSession] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [dataLoaded, setDataLoaded] = useState(false);
@@ -101,7 +104,7 @@ export default function App() {
   // Habits
   const [newHabitTitle, setNewHabitTitle] = useState('');
   const [newHabitCat, setNewHabitCat] = useState('صحة');
-  const [newHabitTime, setNewHabitTime] = useState('صباحاً');
+  const [newHabitTime, setNewHabitTime] = useState(() => t('onb.defaultTime'));
   const [subHabitInputs, setSubHabitInputs] = useState({});
   const [expandedHabits, setExpandedHabits] = useState({});
 
@@ -181,7 +184,7 @@ export default function App() {
   const [riddleFeedbackType, setRiddleFeedbackType] = useState('info');
   const [showRiddleHint, setShowRiddleHint] = useState(false);
 
-  const dailyTip = useMemo(() => getDailyTip(), []);
+  const dailyTip = useMemo(() => getDailyTipFor(lang), [lang]);
 
   function showToast(msg) {
     setToast(msg);
@@ -213,7 +216,7 @@ export default function App() {
         authPhotoRef.current = fbUser.photoURL || '';
         setSession({
           uid: fbUser.uid,
-          name: fbUser.displayName || fbUser.email?.split('@')[0] || 'مستخدم',
+          name: fbUser.displayName || fbUser.email?.split('@')[0] || t('onb.defaultName'),
           email: (fbUser.email || '').toLowerCase(),
           provider: fbUser.providerData?.[0]?.providerId === 'google.com' ? 'google' : 'email',
           photo: fbUser.photoURL || '',
@@ -262,7 +265,7 @@ export default function App() {
         if (cloud && cloud.encrypted === true) {
           // مستند مشفر من نسخة قديمة فيها قفل خصوصية: مبنفتحوش ومبنكتبش فوقه
           setLoadError(
-            'بياناتك محفوظة بصيغة مشفرة من نسخة قديمة من التطبيق، والنسخة دي مش بتفتح التشفير. مفيش أي كتابة اتعملت على بياناتك.'
+            t('app.loadError.encrypted')
           );
           setDataLoaded(false);
           return;
@@ -308,7 +311,7 @@ export default function App() {
         }
       }
     }
-    setLoadError(lastErr?.message || 'تعذر الاتصال بقاعدة البيانات بعد 3 محاولات.');
+    setLoadError(lastErr?.message || t('app.loadError.retries'));
   }, []);
 
   useEffect(() => {
@@ -326,7 +329,7 @@ export default function App() {
       saveCloudUserData(session.uid, data)
         .then(() => writeCachedSnapshot(session.uid, data))
         .catch(() => {
-          showToast('تعذر حفظ التعديل سحابياً، تحقق من الإنترنت');
+          showToast(t('app.toast.saveFailed'));
         });
     }, 600);
     return () => clearTimeout(t);
@@ -344,7 +347,7 @@ export default function App() {
         if (prev <= 1) {
           setMathActive(false);
           setMathFeedbackType('error');
-          setMathFeedback('انتهى الوقت! جاري عرض السؤال التالي...');
+          setMathFeedback(t('app.math.timeUp'));
           setTimeout(() => startMathRound(mathLevel), 1100);
           return 0;
         }
@@ -357,7 +360,7 @@ export default function App() {
   const format12Hour = (time24) => {
     const [hStr, mStr] = (time24 || '12:00').split(':');
     let h = parseInt(hStr, 10);
-    const suffix = h >= 12 ? 'م' : 'ص';
+    const suffix = h >= 12 ? t('time.pm') : t('time.am');
     h = h % 12 || 12;
     return `${String(h).padStart(2, '0')}:${mStr} ${suffix}`;
   };
@@ -370,13 +373,39 @@ export default function App() {
       );
       const json = await res.json();
       if (json?.data?.timings) {
-        const t = json.data.timings;
+        const timings = json.data.timings;
         setPrayerTimes([
-          { id: 'fajr', name: 'الفجر', time: format12Hour(t.Fajr) },
-          { id: 'dhuhr', name: 'الظهر', time: format12Hour(t.Dhuhr) },
-          { id: 'asr', name: 'العصر', time: format12Hour(t.Asr) },
-          { id: 'maghrib', name: 'المغرب', time: format12Hour(t.Maghrib) },
-          { id: 'isha', name: 'العشاء', time: format12Hour(t.Isha) },
+          { id: 'fajr', name: 'الفجر', time: format12Hour(timings.Fajr) },
+          { id: 'dhuhr', name: 'الظهر', time: format12Hour(timings.Dhuhr) },
+          { id: 'asr', name: 'العصر', time: format12Hour(timings.Asr) },
+          { id: 'maghrib', name: 'المغرب', time: format12Hour(timings.Maghrib) },
+          { id: 'isha', name: 'العشاء', time: format12Hour(timings.Isha) },
+        ]);
+        setPrayerStatus('live');
+        return;
+      }
+      setPrayerStatus('fallback');
+    } catch {
+      setPrayerStatus('fallback');
+    }
+  };
+
+  // "Use my location" outside the listed cities: coordinates are used for this one request and never stored.
+  const fetchPrayersByCoords = async (latitude, longitude) => {
+    setPrayerStatus('loading');
+    try {
+      const day = new Date();
+      const stamp = `${String(day.getDate()).padStart(2, '0')}-${String(day.getMonth() + 1).padStart(2, '0')}-${day.getFullYear()}`;
+      const res = await fetch(`https://api.aladhan.com/v1/timings/${stamp}?latitude=${latitude}&longitude=${longitude}&method=5`);
+      const json = await res.json();
+      const timings = json?.data?.timings;
+      if (timings) {
+        setPrayerTimes([
+          { id: 'fajr', name: 'الفجر', time: format12Hour(timings.Fajr) },
+          { id: 'dhuhr', name: 'الظهر', time: format12Hour(timings.Dhuhr) },
+          { id: 'asr', name: 'العصر', time: format12Hour(timings.Asr) },
+          { id: 'maghrib', name: 'المغرب', time: format12Hour(timings.Maghrib) },
+          { id: 'isha', name: 'العشاء', time: format12Hour(timings.Isha) },
         ]);
         setPrayerStatus('live');
         return;
@@ -389,7 +418,7 @@ export default function App() {
 
   useEffect(() => {
     fetchLivePrayers(data.city || 'Cairo');
-  }, [data.city]);
+  }, [data.city, lang]);
 
   const timerDeadline = useRef(null);
   useEffect(() => {
@@ -403,7 +432,7 @@ export default function App() {
       setTimerRunning(false);
       setTimerSeconds(customMinutes * 60);
       playSuccessSound();
-      showToast('خلصت جلسة التركيز بنجاح');
+      showToast(t('app.toast.focusDone'));
     };
     const interval = setInterval(update, 250);
     document.addEventListener('visibilitychange', update);
@@ -429,7 +458,7 @@ export default function App() {
     const arm = () => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
-        showToast('تم تسجيل الخروج تلقائيًا بعد فترة من عدم النشاط');
+        showToast(t('app.toast.autoLogout'));
         handleLogout();
       }, IDLE_LIMIT_MS);
     };
@@ -447,12 +476,12 @@ export default function App() {
     try {
       const token = await connectGoogleCalendar();
       if (token) {
-        const events = await fetchTodayGoogleCalendarEvents(token);
+        const events = await fetchTodayGoogleCalendarEvents(token, { locale, untitled: t('gcal.untitled'), allDay: t('gcal.allDay') });
         setGoogleEvents(events);
-        showToast(events.length ? `تم جلب ${events.length} حدث من تقويم Google` : 'تم ربط التقويم — لا توجد أحداث اليوم');
+        showToast(events.length ? t('app.gcal.fetched', { n: events.length }) : t('app.gcal.none'));
       }
     } catch {
-      showToast('تعذر ربط تقويم Google');
+      showToast(t('app.gcal.failed'));
     }
   };
 
@@ -472,7 +501,7 @@ export default function App() {
     setData((prev) => ({ ...prev, habits: [habit, ...prev.habits] }));
     setNewHabitTitle('');
     playSuccessSound();
-    showToast('تمت إضافة العادة');
+    showToast(t('app.toast.addedHabit'));
   };
 
   const toggleDatedHabit = (id, key) => {
@@ -543,7 +572,7 @@ export default function App() {
     const item = {
       id: 'bh_' + Date.now(),
       title: newBadHabitTitle.trim(),
-      since: newBadHabitSince.trim() || 'من فترة',
+      since: newBadHabitSince.trim() || t('bad.sinceFallback'),
       comment: newBadHabitNote.trim(),
       cleanDays: 0,
       steps: [],
@@ -552,7 +581,7 @@ export default function App() {
     setNewBadHabitTitle('');
     setNewBadHabitSince('');
     setNewBadHabitNote('');
-    showToast('تمت إضافة العادة وخطتك الشخصية');
+    showToast(t('app.toast.addedBadHabit'));
   };
 
   const addBadHabitStep = (bhId) => {
@@ -585,7 +614,7 @@ export default function App() {
       ...prev,
       badHabits: (prev.badHabits || []).map((bh) => (bh.id === id ? { ...bh, cleanDays: bh.cleanDays + 1 } : bh)),
     }));
-    showToast('عاش! اتسجل يوم نظيف جديد');
+    showToast(t('app.toast.cleanDay'));
   };
 
   const resetBadHabit = (id) => {
@@ -593,7 +622,7 @@ export default function App() {
       ...prev,
       badHabits: (prev.badHabits || []).map((bh) => (bh.id === id ? { ...bh, cleanDays: 0 } : bh)),
     }));
-    showToast('ابدأ من جديد بقوة');
+    showToast(t('app.toast.startAgain'));
   };
 
   const deleteBadHabit = (id) => {
@@ -611,8 +640,8 @@ export default function App() {
   const addGoal = (e, useAi = true) => {
     if (e && e.preventDefault) e.preventDefault();
     if (!newGoalTitle.trim()) {
-      setGoalFormError('اكتب اسم الهدف الأول في الخانة فوق ثم اضغط "بنفسي" أو "تقسيم AI"');
-      showToast('اكتب اسم الهدف الأول');
+      setGoalFormError(t('app.goal.needTitleError'));
+      showToast(t('app.goal.needTitle'));
       goalInputRef.current?.focus();
       return;
     }
@@ -625,7 +654,7 @@ export default function App() {
     }));
     setNewGoalTitle('');
     playSuccessSound();
-    showToast(useAi ? 'تمت إضافة الهدف مع خطة مقترحة' : 'تمت إضافة الهدف — أضف خطواتك بنفسك بالأسفل');
+    showToast(useAi ? t('app.goal.addedAi') : t('app.goal.added'));
   };
 
   const addCustomGoalStep = (scope, goalId) => {
@@ -889,9 +918,9 @@ export default function App() {
   const editSavedTransaction = (originalMonth, id, patch) => {
     const date = ledgerDate(patch.date);
     const next = changeTransaction(data.transactionsByMonth, originalMonth, id, patch);
-    if (!next || next === data.transactionsByMonth) { showToast('تعذّر تعديل الحركة. راجع تاريخها ومبلغها.'); return false; }
+    if (!next || next === data.transactionsByMonth) { showToast(t('app.tx.editFailed')); return false; }
     setData((prev) => ({...prev,transactionsByMonth:changeTransaction(prev.transactionsByMonth, originalMonth,id,patch)}));
-    showToast(date.slice(0,7)===originalMonth?'تم حفظ تعديل الحركة':`تم حفظ الحركة في شهر ${date.slice(0,7)}`);
+    showToast(date.slice(0,7)===originalMonth?t('app.tx.editSaved'):t('app.tx.movedMonth', { month: date.slice(0,7) }));
     return true;
   };
 
@@ -919,7 +948,7 @@ export default function App() {
     const stamp = Date.now();
     const txs = rows.map((row, idx) => ({
       id: `tx_${stamp}_${idx}`,
-      title: (row.title || 'حركة من الكشف').slice(0, 80),
+      title: (row.title || t('finance.title.statementRow')).slice(0, 80),
       amount: Number(row.amount) || 0,
       type: row.type === 'income' ? 'income' : 'expense',
       method: row.method || 'cash',
@@ -949,13 +978,13 @@ export default function App() {
     e.preventDefault();
     if (!smsText.trim()) return;
     const match = smsText.replace(/,/g, '').match(/(\d+(?:\.\d+)?)/);
-    if (!match) { showToast('لم يتم العثور على مبلغ في الرسالة'); return; }
+    if (!match) { showToast(t('app.tx.noAmount')); return; }
     const amount = parseFloat(match[1]);
     const isIncome = /إيداع|تم اضافة|استلام|تحويل وارد|راتب|credit/i.test(smsText);
-    addTransactionToMonth(isIncome ? 'إيداع بنكي (SMS)' : 'خصم بنكي (SMS)', amount, isIncome ? 'income' : 'expense', 'رسالة بنك/SMS');
+    addTransactionToMonth(isIncome ? t('app.tx.smsIncome') : t('app.tx.smsExpense'), amount, isIncome ? 'income' : 'expense', 'رسالة بنك/SMS');
     setSmsText('');
     playSuccessSound();
-    showToast(`تم تسجيل ${amount.toLocaleString()} ج.م تلقائياً`);
+    showToast(t('app.tx.smsDone', { amount: amount.toLocaleString(locale) }));
   };
 
   const deleteTransaction = (id) => {
@@ -990,7 +1019,7 @@ export default function App() {
     const raw = normalizeArabicDigits(mathAnswer).trim();
     if (!raw || isNaN(Number(raw))) {
       setMathFeedbackType('error');
-      setMathFeedback('من فضلك اكتب رقم صحيح أولاً');
+      setMathFeedback(t('app.math.needNumber'));
       return;
     }
     const { a, b, op } = mathProblem;
@@ -999,7 +1028,7 @@ export default function App() {
       const pts = mathLevel === 'easy' ? 10 : mathLevel === 'medium' ? 20 : 30;
       playSuccessSound();
       setMathFeedbackType('success');
-      setMathFeedback(`إجابة صحيحة! +${pts} نقطة — السؤال التالي...`);
+      setMathFeedback(t('app.math.correct', { pts }));
       setData((prev) => {
         const bp = prev.brainProgress || { math: {}, memory: {}, riddle: {} };
         const cur = bp.math?.[mathLevel] || 0;
@@ -1013,7 +1042,7 @@ export default function App() {
       setTimeout(() => startMathRound(mathLevel), 850);
     } else {
       setMathFeedbackType('error');
-      setMathFeedback(`إجابة غير صحيحة! الإجابة الصحيحة هي: ${expected}`);
+      setMathFeedback(t('app.math.wrong', { answer: expected }));
       setMathActive(false);
       setTimeout(() => startMathRound(mathLevel), 1400);
     }
@@ -1036,14 +1065,14 @@ export default function App() {
     const target = memorySeq.join('');
     if (!cleanInput) {
       setMemoryFeedbackType('error');
-      setMemoryResult('من فضلك اكتب الأرقام أولاً');
+      setMemoryResult(t('app.memory.needNumbers'));
       return;
     }
     if (cleanInput === target) {
       const pts = memoryLevel * 15;
       playSuccessSound();
       setMemoryFeedbackType('success');
-      setMemoryResult(`إجابة صحيحة! +${pts} نقطة — السؤال التالي...`);
+      setMemoryResult(t('app.memory.correct', { pts }));
       setData((prev) => {
         const bp = prev.brainProgress || { math: {}, memory: {}, riddle: {} };
         const cur = bp.memory?.[memoryLevel] || 0;
@@ -1056,20 +1085,20 @@ export default function App() {
       setTimeout(() => startMemoryRound(memoryLevel), 900);
     } else {
       setMemoryFeedbackType('error');
-      setMemoryResult(`إجابة غير صحيحة! الترتيب الصحيح: ${target}`);
+      setMemoryResult(t('app.memory.wrong', { answer: target }));
       setTimeout(() => startMemoryRound(memoryLevel), 1500);
     }
   };
 
-  const currentRiddleList = FULL_RIDDLES_BY_LEVEL[riddleLevel];
+  const currentRiddleList = (lang === 'en' ? FULL_RIDDLES_EN_BY_LEVEL : FULL_RIDDLES_BY_LEVEL)[riddleLevel];
   const currentRiddle = currentRiddleList[riddleIdx % currentRiddleList.length];
 
   const checkRiddle = (e) => {
     e.preventDefault();
-    const ans = normalizeArabicDigits(riddleUserAns).trim();
+    const ans = normalizeArabicDigits(riddleUserAns).trim().toLowerCase();
     if (!ans) {
       setRiddleFeedbackType('error');
-      setRiddleFeedback('من فضلك اكتب إجابتك أولاً');
+      setRiddleFeedback(t('app.riddle.needAnswer'));
       return;
     }
     const matched = currentRiddle.answers.some((valid) => ans === valid || (ans.length >= 2 && (ans.includes(valid) || valid.includes(ans))));
@@ -1077,7 +1106,7 @@ export default function App() {
       const pts = riddleLevel === 'easy' ? 10 : riddleLevel === 'medium' ? 20 : 30;
       playSuccessSound();
       setRiddleFeedbackType('success');
-      setRiddleFeedback(`إجابة صحيحة! +${pts} نقطة — اللغز التالي...`);
+      setRiddleFeedback(t('app.riddle.correct', { pts }));
       setData((prev) => {
         const bp = prev.brainProgress || { math: {}, memory: {}, riddle: {} };
         const cur = bp.riddle?.[riddleLevel] || 0;
@@ -1096,7 +1125,7 @@ export default function App() {
       }, 900);
     } else {
       setRiddleFeedbackType('error');
-      setRiddleFeedback('إجابة غير صحيحة! حاول مرة أخرى أو استخدم التلميح');
+      setRiddleFeedback(t('app.riddle.wrong'));
     }
   };
 
@@ -1119,9 +1148,9 @@ export default function App() {
     reader.onload = (ev) => {
       try {
         setData({ ...createEmptyUserData(), ...JSON.parse(ev.target.result) });
-        showToast('تم استرجاع بياناتك');
+        showToast(t('app.backup.restored'));
       } catch {
-        showToast('الملف غير صالح');
+        showToast(t('app.backup.invalid'));
       }
     };
     reader.readAsText(file);
@@ -1132,14 +1161,14 @@ export default function App() {
   const habitsPercent = data.habits.length ? Math.round(100 * todayHabitsDone / data.habits.length) : 0;
   const prayersDoneCount = Object.values(data.prayers).filter(Boolean).length;
   const prayersPercent = Math.round((prayersDoneCount / 5) * 100);
-  const weeklyChartData = useMemo(() => WEEK_DAYS.map((d) => ({ name: d.label, نسبة_الإنجاز: habitRate(data, keyForWeekDay(todayKey, d.id)) })), [todayKey, data.calendarLogs]);
+  const weeklyChartData = useMemo(() => WEEK_DAYS.map((d) => ({ name: t(d.labelKey), نسبة_الإنجاز: habitRate(data, keyForWeekDay(todayKey, d.id)) })), [todayKey, data.calendarLogs, lang]);
   const gregorianStr = `${todayKey.slice(8,10)}/${todayKey.slice(5,7)}/${todayKey.slice(0,4)}`;
-  const weekday = nowTime.toLocaleDateString('ar-EG', {weekday:'long'});
+  const weekday = nowTime.toLocaleDateString(locale, {weekday:'long'});
   let hijriStr = '';
   try {
-    hijriStr = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-nu-latn', {day:'numeric', month:'long', year:'numeric'}).format(nowTime);
+    hijriStr = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SA-u-ca-islamic-nu-latn' : 'en-u-ca-islamic-nu-latn', {day:'numeric', month:'long', year:'numeric'}).format(nowTime);
   } catch { /* no fallback calendar label if browser does not support it */ }
-  const timeStr = nowTime.toLocaleTimeString('ar-EG-u-nu-latn', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+  const timeStr = nowTime.toLocaleTimeString(locale, {hour:'2-digit', minute:'2-digit', second:'2-digit'});
   const habitStreaks = useMemo(() => Object.fromEntries(data.habits.map(({id}) => [id, streak(data, todayKey, id)])), [data.habits, data.calendarLogs, data.activityDays, todayKey]);
   const overallStreak = useMemo(() => streak(data, todayKey), [data.calendarLogs, data.activityDays, todayKey]);
 
@@ -1271,7 +1300,7 @@ export default function App() {
       return next;
     });
     playSuccessSound();
-    showToast('جاهز — ابدأ بأول مهمة');
+    showToast(t('app.firstRun.done'));
   };
 
   const skipFirstRun = () => {
@@ -1280,19 +1309,19 @@ export default function App() {
 
   // 5 تابات أساسية بس، وأي حاجة تانية تحت «المزيد»
   const primaryNav = [
-    { id: 'dashboard', label: 'النهاردة', Icon: Home },
-    { id: 'habits', label: 'عاداتي', Icon: Repeat },
-    { id: 'finance', label: 'فلوسي', Icon: Wallet },
-    { id: 'stats', label: 'إنجازي', Icon: BarChart3 },
-    { id: 'notes', label: 'ملاحظاتي', Icon: StickyNote },
+    { id: 'dashboard', label: t('app.tab.today'), Icon: Home },
+    { id: 'habits', label: t('app.tab.habits'), Icon: Repeat },
+    { id: 'finance', label: t('app.tab.finance'), Icon: Wallet },
+    { id: 'stats', label: t('app.tab.stats'), Icon: BarChart3 },
+    { id: 'notes', label: t('app.tab.notes'), Icon: StickyNote },
   ];
   const moreNav = [
-    { id: 'work', label: 'العمل والتركيز', desc: 'مهام المشاريع ومؤقت 25 دقيقة', Icon: ListChecks, tone: 'bg-primary-50 text-primary-700' },
-    { id: 'prayers', label: 'الصلوات والعبادات', desc: 'مواقيت الصلاة والورد اليومي', Icon: Moon, tone: 'bg-primary-50 text-primary-700' },
-    { id: 'goals', label: 'الأهداف والتقسيم', desc: 'أهداف يومية وأسبوعية وشهرية', Icon: Target, tone: 'bg-primary-50 text-primary-700' },
-    { id: 'badHabits', label: 'عادات أبطلها', desc: 'أيام النظافة وخطوات التخلص', Icon: ShieldOff, tone: 'bg-danger-50 text-danger-700' },
-    { id: 'calendar', label: 'جدول الشهر', desc: 'يوم بيوم وملخص الشهر', Icon: CalendarDays, tone: 'bg-accent-50 text-accent-700' },
-    { id: 'brain', label: 'تنشيط الذاكرة', desc: 'حساب وذاكرة وألغاز بنقاط', Icon: Brain, tone: 'bg-primary-50 text-primary-700' },
+    { id: 'work', label: t('app.tab.work'), desc: t('app.tab.work.desc'), Icon: ListChecks, tone: 'bg-primary-50 text-primary-700' },
+    { id: 'prayers', label: t('app.tab.prayers.full'), desc: t('app.tab.prayers.desc'), Icon: Moon, tone: 'bg-primary-50 text-primary-700' },
+    { id: 'goals', label: t('app.tab.goals.full'), desc: t('app.tab.goals.desc'), Icon: Target, tone: 'bg-primary-50 text-primary-700' },
+    { id: 'badHabits', label: t('app.tab.badHabits'), desc: t('app.tab.badHabits.desc'), Icon: ShieldOff, tone: 'bg-danger-50 text-danger-700' },
+    { id: 'calendar', label: t('app.tab.calendar.full'), desc: t('app.tab.calendar.desc'), Icon: CalendarDays, tone: 'bg-accent-50 text-accent-700' },
+    { id: 'brain', label: t('app.tab.brain.full'), desc: t('app.tab.brain.desc'), Icon: Brain, tone: 'bg-primary-50 text-primary-700' },
   ];
   const navItems = [...primaryNav.map(({ id, label }) => ({ id, label })), ...moreNav];
 
@@ -1337,7 +1366,7 @@ export default function App() {
             className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-right text-[13px] font-medium text-ink transition hover:bg-sand-100"
           >
             <Download className="h-3.5 w-3.5 text-ink-muted" />
-            تصدير نسخة
+            {t('app.menu.export')}
           </button>
           <button
             type="button"
@@ -1346,7 +1375,7 @@ export default function App() {
             className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-right text-[13px] font-medium text-ink transition hover:bg-sand-100"
           >
             <Upload className="h-3.5 w-3.5 text-ink-muted" />
-            استيراد نسخة
+            {t('app.menu.import')}
           </button>
           <button
             type="button"
@@ -1355,8 +1384,8 @@ export default function App() {
             className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-right text-[13px] font-medium text-ink transition hover:bg-sand-100"
           >
             {soundMuted ? <VolumeX className="h-3.5 w-3.5 text-ink-muted" /> : <Volume2 className="h-3.5 w-3.5 text-ink-muted" />}
-            الصوت
-            <span className="mr-auto text-[11px] font-bold text-ink-muted">{soundMuted ? 'مقفول' : 'مفتوح'}</span>
+            {t('app.menu.sound')}
+            <span className="ms-auto text-[11px] font-bold text-ink-muted">{soundMuted ? t('app.menu.soundOff') : t('app.menu.soundOn')}</span>
           </button>
           <div className="my-1 h-px bg-line" />
           <button
@@ -1366,7 +1395,7 @@ export default function App() {
             className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-right text-[13px] font-bold text-danger-600 transition hover:bg-danger-50"
           >
             <LogOut className="h-3.5 w-3.5" />
-            خروج
+            {t('app.menu.logout')}
           </button>
   </>;
 
@@ -1375,10 +1404,10 @@ export default function App() {
       <button
         type="button"
         onClick={() => { setToolsOpen((v) => !v); setMoreOpen(false); }}
-        aria-label="أدوات"
+        aria-label={t('app.menu.tools')}
         aria-haspopup="menu"
         aria-expanded={toolsOpen}
-        title="الأدوات"
+        title={t('app.menu.tools')}
         className="hit flex items-center justify-center rounded-lg border border-line bg-sand-50 p-1.5 text-ink transition hover:bg-sand-100"
       >
         <MoreHorizontal className="h-4 w-4" />
@@ -1389,7 +1418,7 @@ export default function App() {
           data-testid="tools-menu"
           className="absolute left-0 top-full z-50 mt-2 w-52 rounded-2xl border border-line bg-card p-1.5 shadow-xl"
         >
-          <div className="px-2 pb-1 pt-1 text-[11px] font-bold text-ink-muted">الأدوات</div>
+          <div className="px-2 pb-1 pt-1 text-[11px] font-bold text-ink-muted">{t('app.menu.tools')}</div>
           {toolActions(false)}
         </div>
       )}
@@ -1402,8 +1431,8 @@ export default function App() {
 
   if (!authReady) {
     return (
-      <div dir="rtl" className="min-h-screen bg-sand-50 flex items-center justify-center text-sm font-bold text-ink-muted">
-        جاري التحقق من الجلسة...
+      <div dir={layoutDir} className="min-h-screen bg-sand-50 flex items-center justify-center text-sm font-bold text-ink-muted">
+        {t('app.checkingSession')}
       </div>
     );
   }
@@ -1414,17 +1443,17 @@ export default function App() {
 
   if (loadError) {
     return (
-      <div dir="rtl" className="min-h-screen bg-sand-50 flex items-center justify-center p-4">
+      <div dir={layoutDir} className="min-h-screen bg-sand-50 flex items-center justify-center p-4">
         <div className="w-full max-w-md rounded-3xl border border-danger-200 bg-card p-7 text-center shadow-xl space-y-4">
-          <h2 className="text-lg font-bold text-danger-700">تعذر تحميل بياناتك</h2>
+          <h2 className="text-lg font-bold text-danger-700">{t('app.loadError.title')}</h2>
           <p className="text-xs text-ink-muted">{loadError}</p>
-          <p className="text-[11px] text-ink-muted">لم يتم حفظ أي بيانات فارغة فوق بياناتك الأصلية.</p>
+          <p className="text-[11px] text-ink-muted">{t('app.loadError.safe')}</p>
           <div className="flex justify-center gap-2">
             <button onClick={() => fetchUserDataWithRetry(session.uid)} className="rounded-xl bg-primary-600 px-5 py-2 text-sm font-bold text-white">
-              إعادة المحاولة
+              {t('app.retry')}
             </button>
             <button onClick={handleLogout} className="rounded-xl border border-line px-4 py-2 text-sm text-ink-muted">
-              خروج
+              {t('app.menu.logout')}
             </button>
           </div>
         </div>
@@ -1457,7 +1486,7 @@ export default function App() {
     memoryLevel, setMemoryLevel, memorySeq, memoryVisible, memoryInput, setMemoryInput, memoryResult, memoryFeedbackType,
     startMemoryRound, checkMemory,
     riddleLevel, setRiddleLevel, riddleIdx, setRiddleIdx, riddleUserAns, setRiddleUserAns,
-    riddleFeedback, riddleFeedbackType, showRiddleHint, setShowRiddleHint, currentRiddleList, currentRiddle, checkRiddle,
+    setRiddleFeedback, setRiddleFeedbackType, riddleFeedback, riddleFeedbackType, showRiddleHint, setShowRiddleHint, currentRiddleList, currentRiddle, checkRiddle,
     gregorianStr, hijriStr, timeStr, prayerTimes, prayerStatus, fetchLivePrayers, togglePrayer, toggleExtraWorship,
     newWorshipName, setNewWorshipName, addCustomWorship,
     customMinutes, setTimerPreset, formatTimer, timerSeconds, timerRunning, setTimerRunning,
@@ -1473,7 +1502,7 @@ export default function App() {
   };
 
   return (
-    <div dir="rtl" className="min-h-screen bg-sand-50 text-ink font-sans">
+    <div dir={layoutDir} className="min-h-screen bg-sand-50 text-ink font-sans">
       {toast && (
         <div className="fixed bottom-5 left-5 z-50 rounded-xl bg-primary-600 px-4 py-3 text-sm font-medium text-white shadow-xl">
           {toast}
@@ -1508,7 +1537,7 @@ export default function App() {
             };
           });
           setSharedDraft(null);
-          showToast('اتسجلت الحركة من الرسالة');
+          showToast(t('app.tx.fromMessage'));
           playSuccessSound();
         }}
       />
@@ -1528,13 +1557,14 @@ export default function App() {
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-3 sm:gap-3 sm:px-6">
           <div className="masar-brand min-w-0 sm:shrink-0">
             <h1 className="flex items-baseline gap-1.5 text-base font-extrabold text-ink sm:text-lg">
-              <span>مَسار</span><button type="button" onClick={() => setProfileModalOpen(true)} aria-label="الملف الشخصي" className="max-w-[5rem] truncate text-xs font-semibold text-ink-muted">{session.name?.trim().split(/\s+/)[0]}</button>
+              <span>{t('app.name')}</span><button type="button" onClick={() => setProfileModalOpen(true)} aria-label={t('app.profile')} className="max-w-[5rem] truncate text-xs font-semibold text-ink-muted">{session.name?.trim().split(/\s+/)[0]}</button>
+              <button type="button" data-testid="lang-toggle" onClick={toggleLanguage} aria-label={t('app.language.switch')} className="rounded-lg border border-line bg-sand-50 px-2 py-0.5 text-[11px] font-bold text-primary-800">{lang === 'ar' ? 'EN' : 'ع'}</button>
             </h1>
             <p className="masar-header-dates text-[10px] leading-tight text-ink-muted"><bdi dir="ltr">{gregorianStr}</bdi>{hijriStr && <> <span className="masar-date-separator" aria-hidden="true">·</span> <span className="masar-hijri">{hijriStr}</span></>}</p>
           </div>
 
           <div className="shrink-0 sm:order-3"><FlipClock now={nowTime} gregorian={gregorianStr} hijri={hijriStr} weekday={weekday} beforeOpen={()=>{setMoreOpen(false);setToolsOpen(false);}}/></div>
-          <button type="button" onClick={() => { setMoreOpen((v) => !v); setToolsOpen(false); }} aria-label="الأقسام والأدوات" aria-controls={moreOpen ? "masar-sections" : undefined} aria-expanded={moreOpen} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line bg-sand-50 text-ink sm:hidden">
+          <button type="button" onClick={() => { setMoreOpen((v) => !v); setToolsOpen(false); }} aria-label={t('app.sections')} aria-controls={moreOpen ? "masar-sections" : undefined} aria-expanded={moreOpen} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line bg-sand-50 text-ink sm:hidden">
             {moreOpen ? <X size={18}/> : <Menu size={20}/>}
           </button>
 
@@ -1560,7 +1590,7 @@ export default function App() {
                   : 'bg-sand-100 text-ink-muted hover:bg-sand-200 hover:text-ink'
               }`}
             >
-              الأقسام
+              {t('app.more')}
               {moreOpen ? <X className="h-3.5 w-3.5" /> : <LayoutGrid className="h-3.5 w-3.5" />}
             </button>
           </nav>
@@ -1573,10 +1603,10 @@ export default function App() {
         {moreOpen && (
           <div id="masar-sections" className="mx-auto max-w-7xl overflow-y-auto px-4 pb-4 sm:px-6" style={{maxHeight:"calc(100dvh - 10rem)"}}>
             <div className="rounded-2xl border border-line bg-sand-50 p-2.5">
-              <button type="button" onClick={() => {setMoreOpen(false); setProfileModalOpen(true);}} aria-label="افتح الملف الشخصي" className="mb-2 flex w-full items-center gap-2 rounded-xl border border-line bg-card p-2 text-right sm:hidden"><Avatar src={data.profile?.avatar || session?.photo || ''} name={session.name} size={34}/><span className="text-xs font-bold text-ink">الملف الشخصي</span></button>
+              <button type="button" onClick={() => {setMoreOpen(false); setProfileModalOpen(true);}} aria-label={t('app.profile.open')} className="mb-2 flex w-full items-center gap-2 rounded-xl border border-line bg-card p-2 text-right sm:hidden"><Avatar src={data.profile?.avatar || session?.photo || ''} name={session.name} size={34}/><span className="text-xs font-bold text-ink">الملف الشخصي</span></button>
               <div className="mb-2 flex items-center justify-between px-1">
-                <span className="text-xs font-bold text-ink">كل الأقسام</span>
-                <button onClick={() => setMoreOpen(false)} aria-label="اقفل" className="hit rounded-lg text-ink-muted hover:bg-sand-200">
+                <span className="text-xs font-bold text-ink">{t('app.allSections')}</span>
+                <button onClick={() => setMoreOpen(false)} aria-label={t('app.close')} className="hit rounded-lg text-ink-muted hover:bg-sand-200">
                   <X className="h-3.5 w-3.5" />
                 </button>
               </div>
@@ -1599,7 +1629,7 @@ export default function App() {
                   </button>
                 ))}
               </div>
-              <div className="mt-2 border-t border-line pt-2 sm:hidden"><div className="px-2 text-xs font-bold text-ink-muted">الأدوات</div>{toolActions(true)}</div>
+              <div className="mt-2 border-t border-line pt-2 sm:hidden"><div className="px-2 text-xs font-bold text-ink-muted">{t('app.menu.tools')}</div>{toolActions(true)}</div>
             </div>
           </div>
         )}
@@ -1608,7 +1638,7 @@ export default function App() {
       <main className="mx-auto max-w-7xl px-3 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 sm:pb-6 sm:pt-6">
         <React.Suspense
           fallback={
-            <div className="py-16 text-center text-sm font-bold text-primary-700">جاري التحميل...</div>
+            <div className="py-16 text-center text-sm font-bold text-primary-700">{t('app.loading')}</div>
           }
         >
         {activeTab === 'dashboard' && <DashboardTab ctx={ctx} />}

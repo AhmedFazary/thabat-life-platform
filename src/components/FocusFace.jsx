@@ -1,9 +1,11 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {Volume2, VolumeX} from 'lucide-react';
 import {playFocusTick} from '../lib/focusTick';
+import {useLanguage} from '../i18n';
 
 const TICK_KEY='masar-focus-tick';
 export default function FocusFace({seconds,minutes,running}) {
+  const {t}=useLanguage();
   const [enabled,setEnabled]=useState(()=>{try{return localStorage.getItem(TICK_KEY)==='1'}catch{return false}});
   const audio=useRef(null);
   const clockMark=useRef(null);
@@ -50,6 +52,6 @@ export default function FocusFace({seconds,minutes,running}) {
       <line x1="100" y1="108" x2="100" y2="35" stroke="#9a704b" strokeWidth="1.5" strokeLinecap="round" transform={`rotate(${(60-seconds%60)%60*6} 100 100)`}/>
       <circle cx="100" cy="100" r="5" fill="#4f603e"/>
     </svg>
-    <button type="button" role="switch" aria-label="صوت التكتكة" aria-checked={enabled} className="mx-auto inline-flex min-h-11 items-center gap-2 rounded-xl border border-line-strong bg-sand-50 px-3 text-xs font-bold text-ink" onClick={toggle}>{enabled?<Volume2 size={15}/>:<VolumeX size={15}/>}التكتكة: {enabled?'شغّالة':'مقفولة'}</button>
+    <button type="button" role="switch" aria-label={t('focus.tickAria')} aria-checked={enabled} className="mx-auto inline-flex min-h-11 items-center gap-2 rounded-xl border border-line-strong bg-sand-50 px-3 text-xs font-bold text-ink" onClick={toggle}>{enabled?<Volume2 size={15}/>:<VolumeX size={15}/>}{t('focus.tick')} {enabled?t('focus.tickOn'):t('focus.tickOff')}</button>
   </div>;
 }

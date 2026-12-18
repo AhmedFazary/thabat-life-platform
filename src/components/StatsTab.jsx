@@ -1,4 +1,7 @@
 import React, { useMemo, useState } from 'react';
+import { useLanguage } from '../i18n';
+
+const SHORT_DAY_KEY = { sat: 'day.short.sat', sun: 'day.short.sun', mon: 'day.short.mon', tue: 'day.short.tue', wed: 'day.short.wed', thu: 'day.short.thu', fri: 'day.short.fri' };
 import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from 'recharts';
 import { TrendingUp, CheckCircle2, Circle, CalendarDays } from 'lucide-react';
 import { WEEK_DAYS } from '../constants/data';
@@ -20,14 +23,15 @@ function startOfWeek(base) {
 }
 
 const PERIODS = [
-  { id: 'day', label: 'يومي' },
-  { id: 'week', label: 'أسبوعي' },
-  { id: 'month', label: 'شهري' },
-  { id: 'year', label: 'سنوي' },
+  { id: 'day', labelKey: 'stats.period.day' },
+  { id: 'week', labelKey: 'stats.period.week' },
+  { id: 'month', labelKey: 'stats.period.month' },
+  { id: 'year', labelKey: 'stats.period.year' },
 ];
 
 export default function StatsTab({ ctx }) {
   const { todayKey, data, dailyTip, setActiveTab, statsPeriod, setStatsPeriod } = ctx;
+  const { t, locale } = useLanguage();
   const [localPeriod, setLocalPeriod] = useState('week');
   // الفترة بقت مشتركة مع الرئيسية: الضغط على شريط الأسبوع بيفتح التاب على الأسبوعي
   const period = statsPeriod || localPeriod;
@@ -115,7 +119,7 @@ export default function StatsTab({ ctx }) {
         }
         return {
           key: toKey(d),
-          label: d.toLocaleDateString('ar-EG-u-nu-latn', { month: 'short' }),
+          label: d.toLocaleDateString(locale, { month: 'short' }),
           done,
           expected,
           percent: expected ? Math.round((done / expected) * 100) : 0,
@@ -133,10 +137,14 @@ export default function StatsTab({ ctx }) {
         key: toKey(d),
         label:
           period === 'week'
-            ? WEEK_DAYS.find((w) => w.id === dayIdOf(d))?.label || ''
+            ? (() => { const w = WEEK_DAYS.find((x) => x.id === dayIdOf(d)); return w ? t(w.labelKey) : ''; })()
             : period === 'day'
-            ? d.toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' })
+            ? d.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })
             : String(d.getDate()),
+        axisLabel:
+          period === 'week'
+            ? (() => { const w = WEEK_DAYS.find((x) => x.id === dayIdOf(d)); return w ? t(SHORT_DAY_KEY[w.id]) : ''; })()
+            : undefined,
         done: st.done,
         expected: st.expected,
         percent: st.expected ? Math.round((st.done / st.expected) * 100) : 0,
@@ -161,7 +169,7 @@ export default function StatsTab({ ctx }) {
   const tasksOpen = tasks.length - tasksDone;
 
   const periodLabel =
-    period === 'day' ? 'النهاردة' : period === 'week' ? 'الأسبوع ده' : period === 'month' ? 'الشهر ده' : 'السنة دي';
+    period === 'day' ? t('stats.period.today') : period === 'week' ? t('stats.period.thisWeek') : period === 'month' ? t('stats.period.thisMonth') : t('stats.period.thisYear');
 
   return (
     <div className="space-y-4">
@@ -175,7 +183,7 @@ export default function StatsTab({ ctx }) {
               period === p.id ? 'bg-primary-600 text-white shadow-sm' : 'text-ink-muted hover:bg-sand-100'
             }`}
           >
-            {p.label}
+            {t(p.labelKey)}
           </button>
         ))}
       </div>
@@ -184,13 +192,13 @@ export default function StatsTab({ ctx }) {
         <div className="rounded-2xl border border-primary-200 bg-primary-50 p-5 shadow-sm">
           <div className="flex items-center gap-2 text-xs font-bold text-primary-800">
             <TrendingUp className="h-4 w-4" />
-            <span>نسبة الإنجاز — {periodLabel}</span>
+            <span>{t('stats.completion', {period: periodLabel})}</span>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-4xl font-extrabold text-primary-700">{overall}%</span>
           </div>
           <p className="mt-1 text-[11px] text-primary-900/80">
-            خلّصت {totals.done} من {totals.expected} بند محتاج تنفيذ
+            {t('stats.doneOf', {done: totals.done, expected: totals.expected})}
           </p>
           <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-card/70">
             <div className="h-full rounded-full bg-primary-600" style={{ width: `${overall}%` }} />
@@ -198,21 +206,21 @@ export default function StatsTab({ ctx }) {
         </div>
 
         <div className="rounded-2xl border border-line bg-card p-5 shadow-sm">
-          <span className="text-sm text-ink-muted">المهام</span>
+          <span className="text-sm text-ink-muted">{t('stats.tasks')}</span>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-3xl font-bold text-ink">{tasksDone}</span>
-            <span className="text-xs text-ink-muted">منجزة من {tasks.length}</span>
+            <span className="text-xs text-ink-muted">{t('stats.tasksDoneOf', {total: tasks.length})}</span>
           </div>
-          <p className="mt-2 text-[11px] text-ink-muted">فاضل {tasksOpen} مهمة مفتوحة</p>
+          <p className="mt-2 text-[11px] text-ink-muted">{t('stats.tasksOpen', {n: tasksOpen})}</p>
           <button onClick={() => setActiveTab('work')} className="mt-3 text-xs font-semibold text-primary-700 hover:underline">
-            روح للمهام ←
+            {t('stats.goToTasks')}
           </button>
         </div>
 
         <div className="rounded-2xl border border-accent-200 bg-accent-50/70 p-5 shadow-sm">
           <div className="flex items-center justify-between text-xs font-bold text-accent-700">
-            <span>نصيحة اليوم</span>
-            <span>يوم {dailyTip.dayOfYear} / 365</span>
+            <span>{t('stats.tipOfDay')}</span>
+            <span>{t('stats.dayOfYear', {n: dailyTip.dayOfYear})}</span>
           </div>
           <p className="mt-2 text-xs font-medium leading-relaxed text-ink">{dailyTip.text}</p>
         </div>
@@ -221,11 +229,11 @@ export default function StatsTab({ ctx }) {
       {period === 'month' && (
         <div className="rounded-2xl border border-primary-200 bg-primary-50/70 p-4 shadow-sm">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-primary-800">التراكمي من أول السنة لحد النهاردة</span>
+            <span className="text-xs font-bold text-primary-800">{t('stats.yearToDate')}</span>
             <span className="text-xl font-extrabold text-primary-700">{latestRun.cumPercent}%</span>
           </div>
           <p className="mt-1 text-[11px] text-primary-800/80">
-            {latestRun.runDone} بند منجز من {latestRun.runExpected} — كل شهر بيتراكم على اللي قبله
+            {t('stats.yearRun', {done: latestRun.runDone, expected: latestRun.runExpected})}
           </p>
           <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-card/70">
             <div className="h-full rounded-full bg-primary-600" style={{ width: `${latestRun.cumPercent}%` }} />
@@ -237,19 +245,19 @@ export default function StatsTab({ ctx }) {
         <div className="rounded-2xl border border-line bg-card p-4 shadow-sm">
           <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-ink">
             <CalendarDays className="h-4 w-4 text-primary-600" />
-            {period === 'year' ? 'الإنجاز شهر بشهر' : period === 'week' ? 'الإنجاز يوم بيوم' : 'الإنجاز يوم بيوم في الشهر'}
+            {period === 'year' ? t('stats.chartMonth') : period === 'week' ? t('stats.chartDay') : t('stats.chartDayInMonth')}
           </h3>
           <div className="h-48 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={rows}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E3DED3" />
-                <XAxis dataKey="label" stroke="#6B665A" fontSize={11} interval={period === 'month' ? 3 : 0} />
+                <XAxis dataKey={(row) => row.axisLabel ?? row.label} stroke="#6B665A" fontSize={11} interval={period === 'month' ? 3 : 0} />
                 <YAxis stroke="#6B665A" fontSize={11} domain={[0, 100]} />
                 <Tooltip formatter={(v, name) => [`${v}%`, name]} />
                 {period === 'month' && <Legend wrapperStyle={{ fontSize: 11 }} />}
-                <Bar dataKey="percent" name="اليوم" fill="#4F6F52" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="percent" name={t('stats.series.today')} fill="#4F6F52" radius={[6, 6, 0, 0]} />
                 {period === 'month' && (
-                  <Line type="monotone" dataKey="cumPercent" name="التراكمي" stroke="#8A6845" strokeWidth={2.5} dot={false} />
+                  <Line type="monotone" dataKey="cumPercent" name={t('stats.series.cumulative')} stroke="#8A6845" strokeWidth={2.5} dot={false} />
                 )}
               </ComposedChart>
             </ResponsiveContainer>
@@ -261,11 +269,11 @@ export default function StatsTab({ ctx }) {
         <table className="w-full text-right">
           <thead>
             <tr className="border-b border-line text-[11px] text-ink-muted">
-              <th className="pb-2 font-medium">{period === 'year' ? 'الشهر' : 'اليوم'}</th>
-              <th className="pb-2 font-medium">تم</th>
-              <th className="pb-2 font-medium">مطلوب</th>
+              <th className="pb-2 font-medium">{period === 'year' ? t('stats.col.month') : t('stats.col.day')}</th>
+              <th className="pb-2 font-medium">{t('stats.col.done')}</th>
+              <th className="pb-2 font-medium">{t('stats.col.expected')}</th>
               <th className="pb-2 font-medium">%</th>
-              {period === 'month' && <th className="pb-2 font-medium">التراكمي</th>}
+              {period === 'month' && <th className="pb-2 font-medium">{t('stats.col.cumulative')}</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-line text-sm">

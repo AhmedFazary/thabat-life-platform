@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Circle, Plus, Trash2, Clock, X } from 'lucide-react';
+import { useLanguage } from '../i18n';
 
 const pad = (n) => String(n).padStart(2, '0');
 const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -23,22 +24,22 @@ function endOfWeekKey() {
 }
 
 const GROUP_DEFS = [
-  { id: 'overdue', label: 'متأخرة', tone: 'text-danger-600', dot: 'bg-danger-500' },
-  { id: 'today', label: 'النهاردة', tone: 'text-primary-700', dot: 'bg-primary-500' },
-  { id: 'tomorrow', label: 'بكرة', tone: 'text-primary-700', dot: 'bg-primary-500' },
-  { id: 'week', label: 'الأسبوع ده', tone: 'text-primary-700', dot: 'bg-primary-500' },
-  { id: 'later', label: 'لاحقًا', tone: 'text-ink-muted', dot: 'bg-sand-300' },
-  { id: 'none', label: 'بدون موعد', tone: 'text-ink-muted', dot: 'bg-sand-300' },
+  { id: 'overdue', labelKey: 'tasks.group.overdue', tone: 'text-danger-600', dot: 'bg-danger-500' },
+  { id: 'today', labelKey: 'tasks.group.today', tone: 'text-primary-700', dot: 'bg-primary-500' },
+  { id: 'tomorrow', labelKey: 'tasks.group.tomorrow', tone: 'text-primary-700', dot: 'bg-primary-500' },
+  { id: 'week', labelKey: 'tasks.group.week', tone: 'text-primary-700', dot: 'bg-primary-500' },
+  { id: 'later', labelKey: 'tasks.group.later', tone: 'text-ink-muted', dot: 'bg-sand-300' },
+  { id: 'none', labelKey: 'tasks.group.none', tone: 'text-ink-muted', dot: 'bg-sand-300' },
 ];
 
-function dueLabel(due, today, tomorrow) {
-  if (!due) return 'بدون موعد';
-  if (due === today) return 'النهاردة';
-  if (due === tomorrow) return 'بكرة';
+function dueLabel(due, today, tomorrow, t, locale) {
+  if (!due) return t('tasks.group.none');
+  if (due === today) return t('tasks.group.today');
+  if (due === tomorrow) return t('tasks.group.tomorrow');
   try {
     const [y, m, d] = due.split('-').map(Number);
     const date = new Date(y, m - 1, d);
-    return date.toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short' });
+    return date.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
   } catch {
     return due;
   }
@@ -52,8 +53,10 @@ export default function TaskList({
   compact = false,
   compactLimit = 3,
   onlyGroups = null,
-  emptyHint = 'مفيش مهام هنا. اضغط + واكتب أول مهمة.',
+  emptyHint,
 }) {
+  const { t, locale } = useLanguage();
+  const hint = emptyHint ?? t('tasks.empty');
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState('');
   const [due, setDue] = useState(todayKey());
@@ -102,7 +105,7 @@ export default function TaskList({
       <div key={task.id} className="group flex items-center gap-2.5 border-b border-line px-1 py-2.5 last:border-0">
         <button
           onClick={() => onToggle(task.id)}
-          aria-label={isDone ? 'إرجاع المهمة' : 'إنهاء المهمة'}
+          aria-label={isDone ? t('tasks.reopen') : t('tasks.finish')}
           className={`hit flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition ${
             isDone ? 'border-primary-600 bg-primary-600 text-white' : 'border-line-strong text-transparent hover:border-primary-500'
           }`}
@@ -115,16 +118,16 @@ export default function TaskList({
           </div>
           <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-ink-muted">
             <Clock className="h-3 w-3" />
-            <span>{dueLabel(task.due, today, tomorrow)}</span>
-            {task.project && task.project !== 'عام' && <span className="text-ink-muted">• {task.project}</span>}
-            {task.priority === 'عالية' && !isDone && (
-              <span className="rounded bg-danger-50 px-1.5 py-0.5 text-[10px] font-bold text-danger-600">عالية</span>
+            <span>{dueLabel(task.due, today, tomorrow, t, locale)}</span>
+            {task.project && task.project !== t('tasks.generalProject') && <span className="text-ink-muted">• {task.project}</span>}
+            {task.priority === t('tasks.highPriority') && !isDone && (
+              <span className="rounded bg-danger-50 px-1.5 py-0.5 text-[10px] font-bold text-danger-600">{t('tasks.highPriority')}</span>
             )}
           </div>
         </div>
         <button
           onClick={() => onDelete(task.id)}
-          aria-label="حذف المهمة"
+          aria-label={t('tasks.delete')}
           className="shrink-0 rounded-lg p-1.5 text-ink-muted opacity-0 transition hover:bg-danger-50 hover:text-danger-600 group-hover:opacity-100"
         >
           <Trash2 className="h-4 w-4" />
@@ -137,15 +140,15 @@ export default function TaskList({
     <div className="rounded-2xl border border-line bg-card shadow-sm">
       <div className="flex items-center justify-between border-b border-line px-3 py-2.5">
         <span className="text-xs font-bold text-ink">
-          {compact ? 'مهام النهاردة' : 'كل المهام'}
+          {compact ? t('tasks.today') : t('tasks.all')}
         </span>
         <button
           onClick={() => setAdding((v) => !v)}
-          aria-label="إضافة مهمة"
+          aria-label={t('tasks.add')}
           className="flex items-center gap-1 rounded-lg bg-primary-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-primary-500"
         >
           {adding ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
-          {adding ? 'إلغاء' : 'مهمة'}
+          {adding ? t('common.cancel') : t('tasks.task')}
         </button>
       </div>
 
@@ -160,8 +163,8 @@ export default function TaskList({
               if (e.key === 'Enter') submit();
               if (e.key === 'Escape') setAdding(false);
             }}
-            placeholder="اسم المهمة..."
-            aria-label="اسم المهمة الجديدة"
+            placeholder={t('tasks.titlePlaceholder')}
+            aria-label={t('tasks.newTitle')}
             className="w-full rounded-lg border border-line-strong px-3 py-2 text-sm"
           />
           <div className="mt-2 flex items-center gap-2">
@@ -169,11 +172,11 @@ export default function TaskList({
               type="date"
               value={due}
               onChange={(e) => setDue(e.target.value)}
-              aria-label="موعد المهمة"
+              aria-label={t('tasks.due')}
               className="rounded-lg border border-line-strong px-2 py-1.5 text-xs"
             />
             <button onClick={submit} className="mr-auto rounded-lg bg-primary-600 px-3 py-1.5 text-xs font-bold text-white">
-              إضافة
+              {t('tasks.addConfirm')}
             </button>
           </div>
         </div>
@@ -181,7 +184,7 @@ export default function TaskList({
 
       <div className="px-2 pb-2">
         {visibleDefs.length === 0 && (
-          <p className="px-2 py-6 text-center text-xs text-ink-muted">{emptyHint}</p>
+          <p className="px-2 py-6 text-center text-xs text-ink-muted">{hint}</p>
         )}
         {visibleDefs.map((def) => {
           const list = compact ? groups[def.id].slice(0, compactLimit) : groups[def.id];
@@ -201,7 +204,7 @@ export default function TaskList({
           <div className="mt-2">
             <div className="flex items-center gap-1.5 px-1 py-1">
               <span className="h-1.5 w-1.5 rounded-full bg-primary-400" />
-              <span className="text-[11px] font-bold text-primary-700">خلصتها</span>
+              <span className="text-[11px] font-bold text-primary-700">{t('tasks.done')}</span>
               <span className="text-[10px] text-ink-muted">({doneTasks.length})</span>
             </div>
             {doneTasks.slice(0, 10).map(row)}

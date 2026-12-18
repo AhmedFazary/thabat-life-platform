@@ -1,7 +1,9 @@
 import React from 'react';
 import { CheckCircle2, Circle, Trash2, Wand2 } from 'lucide-react';
+import { useLanguage } from '../i18n';
 
 export default function GoalsTab({ ctx }) {
+  const { t } = useLanguage();
   const {
     session, data, setData, setActiveTab, showToast, openProfileModal,
     selectedDay, setSelectedDay, todayHabitsDone, habitsPercent, prayersDoneCount, prayersPercent,
@@ -42,15 +44,15 @@ export default function GoalsTab({ ctx }) {
             <div className="rounded-2xl border border-line bg-card p-5 shadow-sm">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-lg font-bold">الأهداف وتقسيمها</h3>
-                  <p className="text-xs text-ink-muted">نسبة التقدم تتحرك فقط عند إنجاز المراحل الفعلية</p>
+                  <h3 className="text-lg font-bold">{t('goals.title')}</h3>
+                  <p className="text-xs text-ink-muted">{t('goals.sub')}</p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {[
-                    { id: 'yearly', label: 'أهداف السنة' },
-                    { id: 'monthly', label: 'أهداف الشهر' },
-                    { id: 'weekly', label: 'أهداف الأسبوع' },
-                    { id: 'daily', label: 'أهداف اليوم' },
+                    { id: 'yearly', label: t('goals.scope.yearly') },
+                    { id: 'monthly', label: t('goals.scope.monthly') },
+                    { id: 'weekly', label: t('goals.scope.weekly') },
+                    { id: 'daily', label: t('goals.scope.daily') },
                   ].map((s) => (
                     <button key={s.id} onClick={() => setGoalScope(s.id)} className={`rounded-xl px-3.5 py-2 text-xs font-bold ${goalScope === s.id ? 'bg-primary-600 text-white' : 'bg-sand-100 text-ink'}`}>
                       {s.label} ({(data.goals[s.id] || []).length})
@@ -60,22 +62,22 @@ export default function GoalsTab({ ctx }) {
               </div>
 
               <form onSubmit={(e) => addGoal(e, true)} className="mb-2 grid grid-cols-1 gap-3 md:grid-cols-4">
-                <input ref={goalInputRef} type="text" value={newGoalTitle} onChange={(e) => { setNewGoalTitle(e.target.value); if (goalFormError) setGoalFormError(''); }} placeholder="اكتب هدفك هنا..." className={`rounded-xl border px-4 py-2.5 text-sm md:col-span-2 ${goalFormError ? 'border-danger-400 bg-danger-50/40' : 'border-line-strong'}`} />
+                <input ref={goalInputRef} type="text" value={newGoalTitle} onChange={(e) => { setNewGoalTitle(e.target.value); if (goalFormError) setGoalFormError(''); }} placeholder={t('goals.titlePlaceholder')} className={`rounded-xl border px-4 py-2.5 text-sm md:col-span-2 ${goalFormError ? 'border-danger-400 bg-danger-50/40' : 'border-line-strong'}`} />
                 <select value={newGoalArea} onChange={(e) => setNewGoalArea(e.target.value)} className="rounded-xl border border-line-strong px-3 py-2.5 text-sm">
-                  <option value="الدين والعبادات">الدين والعبادات</option>
-                  <option value="الشغل والمشاريع">الشغل والمشاريع</option>
-                  <option value="المال والادخار">المال والادخار</option>
-                  <option value="الصحة واللياقة">الصحة واللياقة</option>
-                  <option value="التعلم والتطوير">التعلم والتطوير</option>
-                  <option value="الأسرة والحياة">الأسرة والحياة</option>
+                  <option value="الدين والعبادات">{t('onb.area.faith')}</option>
+                  <option value="الشغل والمشاريع">{t('onb.area.work')}</option>
+                  <option value="المال والادخار">{t('onb.area.money')}</option>
+                  <option value="الصحة واللياقة">{t('onb.area.health')}</option>
+                  <option value="التعلم والتطوير">{t('onb.area.learning')}</option>
+                  <option value="الأسرة والحياة">{t('goals.area.family')}</option>
                 </select>
                 <div className="flex gap-2">
                   <button type="submit" className="flex-1 whitespace-nowrap rounded-xl bg-primary-600 px-3 py-2.5 text-xs font-bold text-white hover:bg-primary-500 flex items-center justify-center gap-1">
                     <Wand2 className="h-3.5 w-3.5" />
-                    <span>تقسيم AI</span>
+                    <span>{t('goals.ai')}</span>
                   </button>
                   <button type="button" onClick={(e) => addGoal(e, false)} className="whitespace-nowrap rounded-xl border border-line-strong px-3 py-2.5 text-xs font-bold text-ink">
-                    بنفسي
+                    {t('goals.manual')}
                   </button>
                 </div>
               </form>
@@ -100,8 +102,8 @@ export default function GoalsTab({ ctx }) {
 
                       <div className="space-y-1.5 rounded-xl border border-line bg-card p-3">
                         <div className="flex justify-between text-xs font-bold">
-                          <span className="text-primary-600">وصلت لإيه: {pct}% ({doneSteps}/{steps.length})</span>
-                          <span className="text-accent-700">فاضلك: {remaining}%</span>
+                          <span className="text-primary-600">{t('goals.progress', { pct, done: doneSteps, total: steps.length })}</span>
+                          <span className="text-accent-700">{t('goals.remaining', { pct: remaining })}</span>
                         </div>
                         <div className="h-2.5 w-full overflow-hidden rounded-full bg-sand-100">
                           <div className="h-full rounded-full bg-primary-600 transition-all duration-300" style={{ width: `${pct}%` }} />
@@ -119,12 +121,12 @@ export default function GoalsTab({ ctx }) {
                           </div>
                         ))}
                         <div className="flex gap-2 pt-1">
-                          <input type="text" value={goalStepInputs[goal.id] || ''} onChange={(e) => setGoalStepInputs((p) => ({ ...p, [goal.id]: e.target.value }))} placeholder="أضف خطوة/مرحلة بنفسك..." className="flex-1 rounded-xl border border-line-strong bg-card px-3 py-1.5 text-xs" />
-                          <button onClick={() => addCustomGoalStep(goalScope, goal.id)} className="rounded-xl bg-primary-600 px-3 py-1.5 text-xs font-bold text-white">إضافة</button>
+                          <input type="text" value={goalStepInputs[goal.id] || ''} onChange={(e) => setGoalStepInputs((p) => ({ ...p, [goal.id]: e.target.value }))} placeholder={t('goals.stepPlaceholder')} className="flex-1 rounded-xl border border-line-strong bg-card px-3 py-1.5 text-xs" />
+                          <button onClick={() => addCustomGoalStep(goalScope, goal.id)} className="rounded-xl bg-primary-600 px-3 py-1.5 text-xs font-bold text-white">{t('common.add')}</button>
                         </div>
                       </div>
 
-                      <input type="text" value={goal.comment || ''} onChange={(e) => updateGoalComment(goalScope, goal.id, e.target.value)} placeholder="تعليقك على الهدف..." className="w-full rounded-xl border border-line bg-card px-3 py-2 text-xs" />
+                      <input type="text" value={goal.comment || ''} onChange={(e) => updateGoalComment(goalScope, goal.id, e.target.value)} placeholder={t('goals.commentPlaceholder')} className="w-full rounded-xl border border-line bg-card px-3 py-2 text-xs" />
                     </div>
                   );
                 })}

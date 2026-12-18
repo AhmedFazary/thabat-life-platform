@@ -7,8 +7,10 @@ import {
   loginWithEmail,
   sendPasswordReset,
 } from '../firebase';
+import { useLanguage } from '../i18n';
 
 export default function AuthScreen({ onAuthenticated, showToast }) {
+  const {t, dir: layoutDir, lang, toggle: toggleLanguage} = useLanguage();
   const [authMode, setAuthMode] = useState('login');
   const [authName, setAuthName] = useState('');
   const [authEmail, setAuthEmail] = useState('');
@@ -24,22 +26,22 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
 
   if (!isFirebaseConfigured) {
     return (
-      <div dir="rtl" className="min-h-screen bg-sand-50 flex items-center justify-center p-4 text-ink">
+      <div dir={layoutDir} className="min-h-screen bg-sand-50 flex items-center justify-center p-4 text-ink">
         <div className="w-full max-w-lg rounded-3xl border border-danger-200 bg-card p-7 shadow-xl space-y-5">
           <div className="flex items-center gap-3">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-danger-100 text-danger-600">
               <AlertTriangle className="h-6 w-6" />
             </div>
             <div>
-              <h1 className="text-xl font-bold text-ink">الإعداد ناقص — Firebase غير مُفعّل</h1>
-              <p className="text-xs text-ink-muted">تم إيقاف تسجيل الدخول مؤقتاً لحماية بياناتك</p>
+              <h1 className="text-xl font-bold text-ink">{t('setup.title')}</h1>
+              <p className="text-xs text-ink-muted">{t('setup.sub')}</p>
             </div>
           </div>
 
           <p className="text-sm leading-relaxed text-ink">
-            لأسباب أمنية، لا يعمل التطبيق بنظام تسجيل دخول محلي أو وهمي. لتشغيل الحسابات والمزامنة الحقيقية، أضف مفاتيح مشروعك في{' '}
-            <code className="rounded bg-sand-100 px-1.5 py-0.5 text-xs font-mono">.env</code> محلياً أو في{' '}
-            <span className="font-bold">Environment Variables</span> على Vercel:
+            {t('setup.p1.before')}
+            <code className="rounded bg-sand-100 px-1.5 py-0.5 text-xs font-mono">.env</code>{t('setup.p1.middle')}
+            <span className="font-bold">Environment Variables</span>{t('setup.p1.after')}
           </p>
 
           <div className="rounded-2xl border border-line bg-sand-50 p-4 font-mono text-xs text-ink space-y-1 text-left" dir="ltr">
@@ -52,8 +54,8 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
           </div>
 
           <div className="rounded-2xl border border-accent-200 bg-accent-50 p-3.5 text-xs text-accent-700 leading-relaxed">
-            تأكد أيضاً من تفعيل <strong>Email/Password</strong> و<strong>Google</strong> في Firebase Authentication، وتطبيق قواعد الأمان الموجودة في ملف{' '}
-            <code className="font-mono font-bold">firestore.rules</code> داخل Firestore.
+            {t('setup.p2.before')}<strong>Email/Password</strong>{t('setup.p2.and')}<strong>Google</strong>{t('setup.p2.middle')}
+            <code className="font-mono font-bold">firestore.rules</code>{t('setup.p2.after')}
           </div>
         </div>
       </div>
@@ -79,18 +81,18 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
     setConfirmationError('');
     const email = authEmail.trim().toLowerCase();
     if (!email || !authPassword) {
-      setAuthError('أدخل البريد الإلكتروني وكلمة المرور.');
+      setAuthError(t('auth.error.missingCredentials'));
       return;
     }
     if (e.currentTarget.elements.email.validity.typeMismatch) {
-      setAuthError('أدخل عنوان بريد إلكتروني صحيحًا.');
+      setAuthError(t('auth.error.invalidEmail'));
       return;
     }
     if (authMode === 'register') {
-      if (!authName.trim()) { setAuthError('أدخل اسمك.'); return; }
-      if (authPassword.length < 6) { setAuthError('يجب أن تتكوّن كلمة المرور من 6 أحرف على الأقل.'); return; }
+      if (!authName.trim()) { setAuthError(t('auth.error.missingName')); return; }
+      if (authPassword.length < 6) { setAuthError(t('auth.error.shortPassword')); return; }
       if (confirmation !== authPassword) {
-        setConfirmationError(confirmation ? 'لا تتطابق كلمتا المرور.' : 'أعد إدخال كلمة المرور للتأكيد.');
+        setConfirmationError(confirmation ? t('auth.error.passwordMismatch') : t('auth.error.confirmRequired'));
         confirmationField.current?.focus();
         return;
       }
@@ -107,7 +109,7 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
         });
         setAuthPassword('');
         setConfirmation('');
-        showToast('تم إنشاء حسابك بنجاح.');
+        showToast(t('auth.toast.accountCreated'));
       } else {
         const fbUser = await loginWithEmail(email, authPassword);
         onAuthenticated({
@@ -121,13 +123,13 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
     } catch (err) {
       const msg = err?.code || err?.message || '';
       if (msg.includes('wrong-password') || msg.includes('invalid-credential') || msg.includes('user-not-found')) {
-        setAuthError('البريد الإلكتروني أو كلمة المرور غير صحيحة.');
+        setAuthError(t('auth.error.wrongCredentials'));
       } else if (msg.includes('email-already-in-use')) {
-        setAuthError('هذا البريد الإلكتروني مسجّل بالفعل.');
+        setAuthError(t('auth.error.emailInUse'));
       } else if (msg.includes('too-many-requests')) {
-        setAuthError('توقّفت المحاولات مؤقتًا. حاول مرة أخرى بعد قليل.');
+        setAuthError(t('auth.error.tooManyRequests'));
       } else {
-        setAuthError('تعذّر إتمام عملية الحساب. تحقّق من اتصالك وحاول مرة أخرى.');
+        setAuthError(t('auth.error.accountFailed'));
       }
     } finally {
       setLoading(false);
@@ -138,7 +140,7 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
     const email = authEmail.trim().toLowerCase();
     setResetSentTo('');
     if (!email || document.getElementById('auth-email')?.validity.typeMismatch) {
-      setAuthError('أدخل عنوان بريد إلكتروني صحيحًا أولًا.');
+      setAuthError(t('auth.error.emailFirst'));
       return;
     }
     setAuthError('');
@@ -149,11 +151,11 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
     } catch (err) {
       const code = err?.code || '';
       if (code.includes('too-many-requests')) {
-        setAuthError('توقّفت المحاولات مؤقتًا. حاول مرة أخرى بعد قليل.');
+        setAuthError(t('auth.error.tooManyRequests'));
       } else if (code.includes('invalid-email')) {
-        setAuthError('عنوان البريد الإلكتروني غير صحيح.');
+        setAuthError(t('auth.error.emailInvalid'));
       } else {
-        setAuthError('تعذّر إرسال رسالة إعادة تعيين كلمة المرور. تحقّق من اتصالك وحاول مرة أخرى.');
+        setAuthError(t('auth.error.resetFailed'));
       }
     } finally {
       setLoading(false);
@@ -167,14 +169,14 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
       const { user } = await loginWithGoogle();
       onAuthenticated({
         uid: user.uid,
-        name: user.displayName || user.email?.split('@')[0] || 'مستخدم',
+        name: user.displayName || user.email?.split('@')[0] || t('onb.defaultName'),
         email: (user.email || '').toLowerCase(),
         provider: 'google',
         photo: user.photoURL || '',
       });
     } catch (err) {
       if (err?.code !== 'auth/popup-closed-by-user') {
-        setAuthError('تعذر تسجيل الدخول عبر Google. تأكد من تفعيل Google في Firebase Authentication');
+        setAuthError(t('auth.error.googleFailed'));
       }
     } finally {
       setLoading(false);
@@ -182,14 +184,15 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
   };
 
   return (
-    <div dir="rtl" className="min-h-screen bg-sand-50 flex items-center justify-center p-4 text-ink">
+    <div dir={layoutDir} className="min-h-screen bg-sand-50 flex items-center justify-center p-4 text-ink">
       <div className="w-full max-w-md rounded-3xl border border-line bg-card p-7 shadow-xl">
         <div className="text-center">
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-600 text-xl font-extrabold text-white shadow-md">
             م
           </div>
-          <h1 className="text-2xl font-bold text-ink">مَسار — منصة حياتي</h1>
-          <p className="mt-1 text-sm text-ink-muted">سجّل الدخول لحفظ بياناتك ومزامنتها بأمان بين أجهزتك.</p>
+          <h1 className="text-2xl font-bold text-ink">{t('auth.title')}</h1>
+          <p className="mt-1 text-sm text-ink-muted">{t('auth.subtitle')}</p>
+          <button type="button" onClick={toggleLanguage} aria-label={t('app.language.switch')} className="mt-3 rounded-xl border border-line bg-card px-3 py-1.5 text-xs font-bold text-primary-800">{lang === 'ar' ? 'English' : 'العربية'}</button>
         </div>
 
         <div className="mt-6 grid grid-cols-2 rounded-xl bg-sand-100 p-1 text-sm">
@@ -200,7 +203,7 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
             aria-pressed={authMode === 'login'}
             className={`rounded-lg py-2 font-semibold ${authMode === 'login' ? 'bg-card text-primary-700 shadow-sm' : 'text-ink-muted'}`}
           >
-            تسجيل الدخول
+            {t('auth.login')}
           </button>
           <button
             type="button"
@@ -209,14 +212,14 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
             aria-pressed={authMode === 'register'}
             className={`rounded-lg py-2 font-semibold ${authMode === 'register' ? 'bg-card text-primary-700 shadow-sm' : 'text-ink-muted'}`}
           >
-            حساب جديد
+            {t('auth.register')}
           </button>
         </div>
 
         <form noValidate onSubmit={handleAuthSubmit} className="mt-5 space-y-3.5">
           {authMode === 'register' && (
             <div>
-              <label className="mb-1 block text-xs font-medium text-ink-muted" htmlFor="auth-name">الاسم</label>
+              <label className="mb-1 block text-xs font-medium text-ink-muted" htmlFor="auth-name">{t('auth.name')}</label>
               <div className="relative">
                 <User className="absolute right-3 top-2.5 h-4 w-4 text-ink-muted" />
                 <input
@@ -224,14 +227,14 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
                   type="text"
                   value={authName}
                   onChange={(e) => setAuthName(e.target.value)}
-                  placeholder="الاسم..."
+                  placeholder={t('auth.namePlaceholder')}
                   className="w-full rounded-xl border border-line-strong py-2 pr-9 pl-3 text-sm focus:border-primary-500 focus:outline-none"
                 />
               </div>
             </div>
           )}
           <div>
-            <label className="mb-1 block text-xs font-medium text-ink-muted" htmlFor="auth-email">البريد الإلكتروني</label>
+            <label className="mb-1 block text-xs font-medium text-ink-muted" htmlFor="auth-email">{t('auth.email')}</label>
             <div className="relative">
               <Mail className="absolute right-3 top-2.5 h-4 w-4 text-ink-muted" />
               <input
@@ -246,7 +249,7 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
             </div>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-ink-muted" htmlFor="auth-password">كلمة المرور</label>
+            <label className="mb-1 block text-xs font-medium text-ink-muted" htmlFor="auth-password">{t('auth.password')}</label>
             <div className="relative">
               <Lock className="absolute right-3 top-2.5 h-4 w-4 text-ink-muted" />
               <input
@@ -261,7 +264,7 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
                 className="absolute left-2 top-2 rounded-lg p-1 text-ink-muted hover:text-ink"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -270,7 +273,7 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
           </div>
           {authMode === 'register' && (
             <div>
-              <label className="mb-1 block text-xs font-medium text-ink-muted" htmlFor="auth-password-confirmation">تأكيد كلمة المرور</label>
+              <label className="mb-1 block text-xs font-medium text-ink-muted" htmlFor="auth-password-confirmation">{t('auth.passwordConfirm')}</label>
               <div className="relative">
                 <Lock className="absolute right-3 top-2.5 h-4 w-4 text-ink-muted" />
                 <input
@@ -284,7 +287,7 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
                   placeholder="••••••••"
                   className={`w-full rounded-xl border py-2 pr-9 pl-10 text-sm focus:outline-none ${confirmationError ? 'border-danger-500 focus:border-danger-600' : 'border-line-strong focus:border-primary-500'}`}
                 />
-                <button type="button" onClick={() => setShowConfirmation((v) => !v)} aria-label={showConfirmation ? 'إخفاء تأكيد كلمة المرور' : 'إظهار تأكيد كلمة المرور'} className="absolute left-2 top-2 rounded-lg p-1 text-ink-muted hover:text-ink">
+                <button type="button" onClick={() => setShowConfirmation((v) => !v)} aria-label={showConfirmation ? t('auth.hideConfirm') : t('auth.showConfirm')} className="absolute left-2 top-2 rounded-lg p-1 text-ink-muted hover:text-ink">
                   {showConfirmation ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
@@ -299,14 +302,14 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
                 disabled={loading}
                 className="text-xs font-semibold text-primary-700 hover:underline disabled:opacity-60"
               >
-                نسيت كلمة المرور؟
+                {t('auth.forgot')}
               </button>
 
             </div>
           )}
           {resetSentTo && (
             <p role="status" className="rounded-xl bg-primary-50 px-3 py-2 text-xs leading-relaxed text-primary-800">
-              إذا كان البريد <bdi dir="ltr">{resetSentTo}</bdi> مرتبطًا بحساب، فستصلك رسالة تحتوي على رابط لإعادة تعيين كلمة المرور. لا تحتوي الرسالة على كلمة المرور.
+              {t('auth.reset.before')} <bdi dir="ltr">{resetSentTo}</bdi> {t('auth.reset.after')}
             </p>
           )}
           {authError && <p role="alert" className="rounded-xl bg-danger-50 px-3 py-2 text-xs text-danger-600">{authError}</p>}
@@ -315,13 +318,13 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
             disabled={loading}
             className="w-full rounded-xl bg-primary-600 py-2.5 text-sm font-bold text-white hover:bg-primary-500 shadow-sm disabled:opacity-60"
           >
-            {loading ? 'جارٍ التنفيذ…' : authMode === 'login' ? 'دخول' : 'إنشاء حساب'}
+            {loading ? t('auth.working') : authMode === 'login' ? t('auth.signIn') : t('auth.createAccount')}
           </button>
         </form>
 
         <div className="my-4 flex items-center gap-3 text-xs text-ink-muted">
           <div className="h-px flex-1 bg-sand-200" />
-          <span>أو</span>
+          <span>{t('auth.or')}</span>
           <div className="h-px flex-1 bg-sand-200" />
         </div>
 
@@ -332,7 +335,7 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
           className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-line-strong bg-white py-2.5 text-sm font-semibold text-ink hover:border-primary-500 disabled:opacity-60"
         >
           <img src="/brand/google-g.png" width={18} height={18} alt="" className="h-[18px] w-[18px] shrink-0 object-contain" />
-          <span>تسجيل الدخول باستخدام Google</span>
+          <span>{t('auth.google')}</span>
         </button>
       </div>
     </div>
