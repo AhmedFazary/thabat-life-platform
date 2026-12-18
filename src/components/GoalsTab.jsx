@@ -39,11 +39,11 @@ export default function GoalsTab({ ctx }) {
 
   return (
           <div className="space-y-6">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="rounded-2xl border border-line bg-card p-5 shadow-sm">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="text-lg font-bold">الأهداف وتقسيمها</h3>
-                  <p className="text-xs text-slate-500">نسبة التقدم تتحرك فقط عند إنجاز المراحل الفعلية</p>
+                  <p className="text-xs text-ink-muted">نسبة التقدم تتحرك فقط عند إنجاز المراحل الفعلية</p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {[
@@ -52,7 +52,7 @@ export default function GoalsTab({ ctx }) {
                     { id: 'weekly', label: 'أهداف الأسبوع' },
                     { id: 'daily', label: 'أهداف اليوم' },
                   ].map((s) => (
-                    <button key={s.id} onClick={() => setGoalScope(s.id)} className={`rounded-xl px-3.5 py-2 text-xs font-bold ${goalScope === s.id ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700'}`}>
+                    <button key={s.id} onClick={() => setGoalScope(s.id)} className={`rounded-xl px-3.5 py-2 text-xs font-bold ${goalScope === s.id ? 'bg-primary-600 text-white' : 'bg-sand-100 text-ink'}`}>
                       {s.label} ({(data.goals[s.id] || []).length})
                     </button>
                   ))}
@@ -60,8 +60,8 @@ export default function GoalsTab({ ctx }) {
               </div>
 
               <form onSubmit={(e) => addGoal(e, true)} className="mb-2 grid grid-cols-1 gap-3 md:grid-cols-4">
-                <input ref={goalInputRef} type="text" value={newGoalTitle} onChange={(e) => { setNewGoalTitle(e.target.value); if (goalFormError) setGoalFormError(''); }} placeholder="اكتب هدفك هنا..." className={`rounded-xl border px-4 py-2.5 text-sm md:col-span-2 ${goalFormError ? 'border-rose-400 bg-rose-50/40' : 'border-slate-300'}`} />
-                <select value={newGoalArea} onChange={(e) => setNewGoalArea(e.target.value)} className="rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
+                <input ref={goalInputRef} type="text" value={newGoalTitle} onChange={(e) => { setNewGoalTitle(e.target.value); if (goalFormError) setGoalFormError(''); }} placeholder="اكتب هدفك هنا..." className={`rounded-xl border px-4 py-2.5 text-sm md:col-span-2 ${goalFormError ? 'border-danger-400 bg-danger-50/40' : 'border-line-strong'}`} />
+                <select value={newGoalArea} onChange={(e) => setNewGoalArea(e.target.value)} className="rounded-xl border border-line-strong px-3 py-2.5 text-sm">
                   <option value="الدين والعبادات">الدين والعبادات</option>
                   <option value="الشغل والمشاريع">الشغل والمشاريع</option>
                   <option value="المال والادخار">المال والادخار</option>
@@ -70,16 +70,16 @@ export default function GoalsTab({ ctx }) {
                   <option value="الأسرة والحياة">الأسرة والحياة</option>
                 </select>
                 <div className="flex gap-2">
-                  <button type="submit" className="flex-1 whitespace-nowrap rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white hover:bg-emerald-500 flex items-center justify-center gap-1">
+                  <button type="submit" className="flex-1 whitespace-nowrap rounded-xl bg-primary-600 px-3 py-2.5 text-xs font-bold text-white hover:bg-primary-500 flex items-center justify-center gap-1">
                     <Wand2 className="h-3.5 w-3.5" />
                     <span>تقسيم AI</span>
                   </button>
-                  <button type="button" onClick={(e) => addGoal(e, false)} className="whitespace-nowrap rounded-xl border border-slate-300 px-3 py-2.5 text-xs font-bold text-slate-700">
+                  <button type="button" onClick={(e) => addGoal(e, false)} className="whitespace-nowrap rounded-xl border border-line-strong px-3 py-2.5 text-xs font-bold text-ink">
                     بنفسي
                   </button>
                 </div>
               </form>
-              {goalFormError && <p className="mb-4 text-xs font-bold text-rose-600">{goalFormError}</p>}
+              {goalFormError && <p className="mb-4 text-xs font-bold text-danger-600">{goalFormError}</p>}
               {!goalFormError && <div className="mb-4" />}
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -89,42 +89,42 @@ export default function GoalsTab({ ctx }) {
                   const pct = steps.length ? Math.round((doneSteps / steps.length) * 100) : 0;
                   const remaining = 100 - pct;
                   return (
-                    <div key={goal.id} className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                    <div key={goal.id} className="rounded-2xl border border-line bg-sand-100/70 p-4 space-y-3">
                       <div className="flex items-start justify-between">
                         <div>
-                          <span className="rounded-lg bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">{goal.area}</span>
-                          <h4 className="mt-2 font-bold text-slate-900">{goal.title}</h4>
+                          <span className="rounded-lg bg-primary-100 px-2.5 py-0.5 text-xs font-semibold text-primary-700">{goal.area}</span>
+                          <h4 className="mt-2 font-bold text-ink">{goal.title}</h4>
                         </div>
-                        <button onClick={() => deleteGoal(goalScope, goal.id)} className="text-slate-400 hover:text-rose-500"><Trash2 className="h-4 w-4" /></button>
+                        <button onClick={() => deleteGoal(goalScope, goal.id)} className="text-ink-muted hover:text-danger-600"><Trash2 className="h-4 w-4" /></button>
                       </div>
 
-                      <div className="space-y-1.5 rounded-xl border border-slate-200 bg-white p-3">
+                      <div className="space-y-1.5 rounded-xl border border-line bg-card p-3">
                         <div className="flex justify-between text-xs font-bold">
-                          <span className="text-emerald-600">وصلت لإيه: {pct}% ({doneSteps}/{steps.length})</span>
-                          <span className="text-amber-600">فاضلك: {remaining}%</span>
+                          <span className="text-primary-600">وصلت لإيه: {pct}% ({doneSteps}/{steps.length})</span>
+                          <span className="text-accent-700">فاضلك: {remaining}%</span>
                         </div>
-                        <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-                          <div className="h-full rounded-full bg-emerald-600 transition-all duration-300" style={{ width: `${pct}%` }} />
+                        <div className="h-2.5 w-full overflow-hidden rounded-full bg-sand-100">
+                          <div className="h-full rounded-full bg-primary-600 transition-all duration-300" style={{ width: `${pct}%` }} />
                         </div>
                       </div>
 
                       <div className="space-y-1.5">
                         {steps.map((s) => (
                           <div key={s.id} className="flex items-center gap-2">
-                            <button onClick={() => toggleGoalStep(goalScope, goal.id, s.id)} className={`flex flex-1 items-center gap-2 rounded-xl border px-3 py-2 text-right text-xs ${s.done ? 'border-emerald-200 bg-emerald-50 line-through text-slate-500' : 'border-slate-200 bg-white'}`}>
-                              {s.done ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" /> : <Circle className="h-4 w-4 shrink-0 text-slate-400" />}
+                            <button onClick={() => toggleGoalStep(goalScope, goal.id, s.id)} className={`flex flex-1 items-center gap-2 rounded-xl border px-3 py-2 text-right text-xs ${s.done ? 'border-primary-200 bg-primary-50 line-through text-ink-muted' : 'border-line bg-card'}`}>
+                              {s.done ? <CheckCircle2 className="h-4 w-4 shrink-0 text-primary-600" /> : <Circle className="h-4 w-4 shrink-0 text-ink-muted" />}
                               <span>{s.title}</span>
                             </button>
-                            <button onClick={() => deleteGoalStep(goalScope, goal.id, s.id)} className="text-slate-400 hover:text-rose-500"><Trash2 className="h-3.5 w-3.5" /></button>
+                            <button onClick={() => deleteGoalStep(goalScope, goal.id, s.id)} className="text-ink-muted hover:text-danger-600"><Trash2 className="h-3.5 w-3.5" /></button>
                           </div>
                         ))}
                         <div className="flex gap-2 pt-1">
-                          <input type="text" value={goalStepInputs[goal.id] || ''} onChange={(e) => setGoalStepInputs((p) => ({ ...p, [goal.id]: e.target.value }))} placeholder="أضف خطوة/مرحلة بنفسك..." className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs" />
-                          <button onClick={() => addCustomGoalStep(goalScope, goal.id)} className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white">إضافة</button>
+                          <input type="text" value={goalStepInputs[goal.id] || ''} onChange={(e) => setGoalStepInputs((p) => ({ ...p, [goal.id]: e.target.value }))} placeholder="أضف خطوة/مرحلة بنفسك..." className="flex-1 rounded-xl border border-line-strong bg-card px-3 py-1.5 text-xs" />
+                          <button onClick={() => addCustomGoalStep(goalScope, goal.id)} className="rounded-xl bg-primary-600 px-3 py-1.5 text-xs font-bold text-white">إضافة</button>
                         </div>
                       </div>
 
-                      <input type="text" value={goal.comment || ''} onChange={(e) => updateGoalComment(goalScope, goal.id, e.target.value)} placeholder="تعليقك على الهدف..." className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs" />
+                      <input type="text" value={goal.comment || ''} onChange={(e) => updateGoalComment(goalScope, goal.id, e.target.value)} placeholder="تعليقك على الهدف..." className="w-full rounded-xl border border-line bg-card px-3 py-2 text-xs" />
                     </div>
                   );
                 })}

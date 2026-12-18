@@ -48,6 +48,24 @@ function isFirebaseOrExternal(url) {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
+
+  // المشاركة من الموبايل: POST /share → نحولها لصفحة التطبيق بالنص
+  if (request.method === 'POST' && new URL(request.url).pathname === '/share') {
+    event.respondWith(
+      (async () => {
+        let text = '';
+        try {
+          const form = await request.formData();
+          text = [form.get('title'), form.get('text'), form.get('url')].filter(Boolean).join('\n');
+        } catch {
+          text = await request.text().catch(() => '');
+        }
+        return Response.redirect(`/?share=${encodeURIComponent(text)}`, 303);
+      })()
+    );
+    return;
+  }
+
   if (request.method !== 'GET') return;
   if (isFirebaseOrExternal(request.url)) return; // بيانات فايربيز/جوجل مش بتتخزن هنا
 

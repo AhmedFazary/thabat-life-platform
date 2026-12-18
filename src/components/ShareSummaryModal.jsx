@@ -27,8 +27,8 @@ export default function ShareSummaryModal({
 
     // Background gradient
     const grad = ctx.createLinearGradient(0, 0, W, H);
-    grad.addColorStop(0, '#059669');
-    grad.addColorStop(1, '#047857');
+    grad.addColorStop(0, '#4F6F52');
+    grad.addColorStop(1, '#3F5A42');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
 
@@ -40,19 +40,19 @@ export default function ShareSummaryModal({
 
     // Header
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#059669';
+    ctx.fillStyle = '#4F6F52';
     ctx.font = 'bold 34px system-ui, -apple-system, sans-serif';
     ctx.fillText('مَسار — ملخص الأسبوع', W - 80, 115);
 
-    ctx.fillStyle = '#64748b';
+    ctx.fillStyle = '#6B665A';
     ctx.font = '20px system-ui, -apple-system, sans-serif';
     ctx.fillText(`الاسم: ${userName}`, W - 80, 155);
 
     // 3 Stat boxes
     const stats = [
-      { label: 'متوسط الأسبوع', value: `${weeklyAvgPct}%`, color: '#059669' },
-      { label: 'الصلوات اليوم', value: `${prayersDoneCount}/5`, color: '#0284c7' },
-      { label: 'نقاط الدماغ', value: `${brainScore}`, color: '#4f46e5' },
+      { label: 'متوسط الأسبوع', value: `${weeklyAvgPct}%`, color: '#4F6F52' },
+      { label: 'الصلوات اليوم', value: `${prayersDoneCount}/5`, color: '#4F6F52' },
+      { label: 'نقاط الدماغ', value: `${brainScore}`, color: '#8A6845' },
     ];
     const boxW = 200;
     const boxH = 140;
@@ -60,8 +60,8 @@ export default function ShareSummaryModal({
     const gap = 20;
     stats.forEach((st, idx) => {
       const x = startX + idx * (boxW + gap);
-      ctx.fillStyle = '#f8fafc';
-      ctx.strokeStyle = '#e2e8f0';
+      ctx.fillStyle = '#F7F4EE';
+      ctx.strokeStyle = '#E3DED3';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.roundRect(x, 200, boxW, boxH, 20);
@@ -73,14 +73,14 @@ export default function ShareSummaryModal({
       ctx.font = 'bold 42px system-ui, -apple-system, sans-serif';
       ctx.fillText(st.value, x + boxW / 2, 268);
 
-      ctx.fillStyle = '#475569';
+      ctx.fillStyle = '#2B2B26';
       ctx.font = '18px system-ui, -apple-system, sans-serif';
       ctx.fillText(st.label, x + boxW / 2, 310);
     });
 
     // Footer
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#64748b';
+    ctx.fillStyle = '#6B665A';
     ctx.font = '16px system-ui, -apple-system, sans-serif';
     ctx.fillText(`إنجاز اليوم: ${habitsPercent}%  •  ${inviteUrl.replace(/^https?:\/\//, '')}`, W / 2, 410);
   }, [open, userName, habitsPercent, weeklyAvgPct, prayersDoneCount, brainScore, inviteUrl]);
@@ -127,22 +127,22 @@ export default function ShareSummaryModal({
   };
 
   return (
-    <div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+    <div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 backdrop-blur-sm">
+      <div className="w-full max-w-lg rounded-3xl border border-line bg-card p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between">
-          <h3 className="text-lg font-bold text-slate-900">دعوة ومشاركة ملخص أسبوعك</h3>
-          <button onClick={onClose} aria-label="إغلاق" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+          <h3 className="text-lg font-bold text-ink">دعوة ومشاركة ملخص أسبوعك</h3>
+          <button onClick={onClose} aria-label="إغلاق" className="hit rounded-lg text-ink-muted hover:bg-sand-100 hover:text-ink">
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <canvas ref={canvasRef} className="w-full rounded-2xl border border-slate-200 shadow-sm" />
+        <canvas ref={canvasRef} className="w-full rounded-2xl border border-line shadow-sm" />
 
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={handleDownloadImage}
-            className="flex flex-1 min-w-[140px] items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white hover:bg-emerald-500"
+            className="flex flex-1 min-w-[140px] items-center justify-center gap-2 rounded-xl bg-primary-600 px-4 py-3 text-sm font-bold text-white hover:bg-primary-500"
           >
             <Download className="h-4 w-4" />
             <span>تحميل الصورة</span>
@@ -150,27 +150,27 @@ export default function ShareSummaryModal({
           <button
             type="button"
             onClick={handleNativeShare}
-            className="flex flex-1 min-w-[140px] items-center justify-center gap-2 rounded-xl border border-emerald-600 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-700 hover:bg-emerald-100"
+            className="flex flex-1 min-w-[140px] items-center justify-center gap-2 rounded-xl border border-primary-600 bg-primary-50 px-4 py-3 text-sm font-bold text-primary-700 hover:bg-primary-100"
           >
             <Share2 className="h-4 w-4" />
             <span>مشاركة</span>
           </button>
         </div>
 
-        <div className="border-t border-slate-100 pt-3 space-y-2">
-          <label className="block text-xs font-bold text-slate-700">رابط دعوة لصديق (لا يُرسل إلا لو ضغطت نسخ):</label>
+        <div className="border-t border-line pt-3 space-y-2">
+          <label className="block text-xs font-bold text-ink">رابط دعوة لصديق (لا يُرسل إلا لو ضغطت نسخ):</label>
           <div className="flex gap-2">
             <input
               type="text"
               readOnly
               value={inviteUrl}
               dir="ltr"
-              className="flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-700"
+              className="flex-1 rounded-xl border border-line-strong bg-sand-50 px-3 py-2.5 text-xs text-ink"
             />
             <button
               type="button"
               onClick={handleCopyInvite}
-              className="flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800"
+              className="flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-ink px-4 py-2.5 text-xs font-bold text-white hover:bg-ink"
             >
               {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
               <span>{copied ? 'تم النسخ' : 'نسخ'}</span>

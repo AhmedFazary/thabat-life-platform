@@ -228,3 +228,74 @@ export function parseStatementCsv(text) {
 }
 
 export const SUPPORTED_STATEMENT_FORMATS = 'CSV أو TSV أو نص مفصول بفواصل (بما فيه تصدير Excel بصيغة CSV). مش مدعوم: PDF أو صورة كشف، لأن قراءتهم محتاجة مكتبة PDF/OCR.';
+
+// ── رسائل البنوك والمحافظ (مشاركة من برّه) ────────────────────
+
+const CURRENCY_RULES = [
+  { code: 'EGP', re: /EGP|ج\.?\s?م|جنيه|LE\b/i },
+  { code: 'USD', re: /USD|\$|دولار/i },
+  { code: 'SAR', re: /SAR|ريال\s*سعودي|ر\.?س/i },
+  { code: 'AED', re: /AED|درهم/i },
+];
+
+function pickCurrency(text) {
+  for (const rule of CURRENCY_RULES) if (rule.re.test(text)) return rule.code;
+  return 'EGP';
+}
+
+function pickDate(text) {
+  const normalized = normalizeDigits(text);
+  let m = normalized.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
+  if (m) {
+    let [, d, mo, y] = m;
+    if (y.length === 2) y = `20${y}`;
+    const dd = String(d).padStart(2, '0');
+    const mm = String(mo).padStart(2, '0');
+    if (Number(dd) <= 31 && Number(mm) <= 12) return `${y}-${mm}-${dd}`;
+  }
+  m = normalized.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  return new Date().toISOString().slice(0, 10);
+}
+
+function pickMerchant(text) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  const patterns = [
+    /(?:at|لدى|عند)\s+([^,،.\n]{2,40})/i,
+    /(?:من|from)\s+([^,،.\n]{2,40})/i,
+    /(?:merchant|التاجر)\s*[:：]?\s*([^,،.\n]{2,40})/i,
+  ];
+  for (const re of patterns) {
+    const m = clean.match(re);
+    if (m && m[1]) {
+      const value = m[1]
+        .replace(/\s+(?:on|at|في|بتاريخ|بمبلغ|amount)\b.*$/i, '')
+        .replace(/^[\s،,.\-:]+|[\s،,.\-:]+$/g, '')
+        .trim();
+      if (value.length >= 2) return value.slice(0, 60);
+    }
+  }
+  return '';
+}
+
+/**
+ * تحليل نص جاي من «المشاركة» في الموبايل (رسالة بنك/محفظة/إنستاباي).
+ * بيرجّع دايماً النص الأصلي عشان المستخدم يعدّل بدل ما يضيع.
+ */
+export function parseSharedMessage(text) {
+  const raw = String(text || '').trim();
+  const base = parseTransferMessage(raw);
+  const amount = base.ok ? base.amount : pickAmount(raw);
+  return {
+    ok: Boolean(base.ok || (amount && amount > 0)),
+    raw,
+    amount: amount || null,
+    currency: pickCurrency(raw),
+    type: base.type || (INCOME_RULES.test(raw) && !EXPENSE_RULES.test(raw) ? 'income' : 'expense'),
+    method: base.method || 'cash',
+    merchant: pickMerchant(raw),
+    title: pickMerchant(raw) || base.title || (INCOME_RULES.test(raw) ? 'وارد' : 'مصروف'),
+    date: pickDate(raw),
+    reason: base.ok ? '' : base.reason || 'مفيش مبلغ واضح في النص',
+  };
+}

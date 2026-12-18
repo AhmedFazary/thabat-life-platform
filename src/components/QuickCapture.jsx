@@ -107,35 +107,35 @@ export default function QuickCapture({ addQuickItem, removeQuickItem, showToast,
   };
 
   return (
-    <div className="rounded-2xl border border-emerald-200 bg-white p-3 shadow-sm sm:p-4">
+    <div className="rounded-2xl border border-primary-200 bg-card p-3 shadow-sm sm:p-4">
       <form onSubmit={submit} className="flex items-center gap-2">
         <div className="relative flex-1">
-          <Sparkles className="absolute right-3 top-2.5 h-4 w-4 text-emerald-500" />
+          <Sparkles className="absolute right-3 top-2.5 h-4 w-4 text-primary-600" />
           <input
             type="text"
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder="اكتب أي حاجة: مهمة، عادة، مصروف، هدف، أو ملاحظة..."
             aria-label="كتابة سريعة"
-            className="w-full rounded-xl border border-slate-300 py-2 pr-9 pl-3 text-sm focus:border-emerald-500 focus:outline-none"
+            className="w-full rounded-xl border border-line-strong py-2 pr-9 pl-3 text-sm focus:border-primary-500 focus:outline-none"
           />
         </div>
         <button
           type="submit"
           disabled={!text.trim()}
-          className="whitespace-nowrap rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
+          className="whitespace-nowrap rounded-xl bg-primary-600 px-4 py-2 text-sm font-bold text-white hover:bg-primary-500 disabled:opacity-50"
         >
           سجّل
         </button>
       </form>
 
       {last && (
-        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
-          <span className="text-[11px] font-medium text-slate-500">
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-line pt-2.5">
+          <span className="text-[11px] font-medium text-ink-muted">
             اتحفظت في {LABEL[last.type]} — غلط؟
           </span>
           {pendingExpense && (
-            <span className="flex w-full items-center gap-1.5 rounded-xl bg-amber-50 p-2">
+            <span className="flex w-full items-center gap-1.5 rounded-xl bg-accent-50 p-2">
               <input
                 type="number"
                 inputMode="decimal"
@@ -143,19 +143,19 @@ export default function QuickCapture({ addQuickItem, removeQuickItem, showToast,
                 onChange={(e) => setExpenseAmount(e.target.value)}
                 placeholder="المبلغ؟"
                 aria-label="مبلغ المصروف"
-                className="w-24 rounded-lg border border-amber-300 px-2 py-1 text-[11px]"
+                className="w-24 rounded-lg border border-accent-200 px-2 py-1 text-[11px]"
               />
               <button
                 type="button"
                 onClick={confirmExpenseMove}
-                className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white"
+                className="rounded-lg bg-accent-700 px-2.5 py-1 text-[11px] font-bold text-white"
               >
                 سجّل المصروف
               </button>
               <button
                 type="button"
                 onClick={() => { setPendingExpense(null); setExpenseAmount(''); }}
-                className="rounded-lg border border-amber-200 px-2 py-1 text-[11px] text-amber-800"
+                className="rounded-lg border border-accent-200 px-2 py-1 text-[11px] text-accent-700"
               >
                 إلغاء
               </button>
@@ -166,7 +166,7 @@ export default function QuickCapture({ addQuickItem, removeQuickItem, showToast,
               key={t.id}
               type="button"
               onClick={() => reassign(t.id)}
-              className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 hover:border-emerald-400 hover:text-emerald-700"
+              className="rounded-lg border border-line bg-sand-50 px-2 py-1 text-[11px] font-medium text-ink hover:border-primary-400 hover:text-primary-700"
             >
               {t.label}
             </button>
@@ -175,7 +175,7 @@ export default function QuickCapture({ addQuickItem, removeQuickItem, showToast,
             type="button"
             onClick={() => setLast(null)}
             aria-label="تمام"
-            className="mr-auto rounded-lg p-1 text-emerald-600 hover:bg-emerald-50"
+            className="mr-auto rounded-lg p-1 text-primary-600 hover:bg-primary-50"
           >
             <Check className="h-4 w-4" />
           </button>

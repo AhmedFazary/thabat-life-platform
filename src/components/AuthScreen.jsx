@@ -20,25 +20,25 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
 
   if (!isFirebaseConfigured) {
     return (
-      <div dir="rtl" className="min-h-screen bg-slate-50 flex items-center justify-center p-4 text-slate-900">
-        <div className="w-full max-w-lg rounded-3xl border border-rose-200 bg-white p-7 shadow-xl space-y-5">
+      <div dir="rtl" className="min-h-screen bg-sand-50 flex items-center justify-center p-4 text-ink">
+        <div className="w-full max-w-lg rounded-3xl border border-danger-200 bg-card p-7 shadow-xl space-y-5">
           <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-600">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-danger-100 text-danger-600">
               <AlertTriangle className="h-6 w-6" />
             </div>
             <div>
-              <h1 className="text-xl font-bold text-slate-900">الإعداد ناقص — Firebase غير مُفعّل</h1>
-              <p className="text-xs text-slate-500">تم إيقاف تسجيل الدخول مؤقتاً لحماية بياناتك</p>
+              <h1 className="text-xl font-bold text-ink">الإعداد ناقص — Firebase غير مُفعّل</h1>
+              <p className="text-xs text-ink-muted">تم إيقاف تسجيل الدخول مؤقتاً لحماية بياناتك</p>
             </div>
           </div>
 
-          <p className="text-sm leading-relaxed text-slate-700">
+          <p className="text-sm leading-relaxed text-ink">
             لأسباب أمنية، لا يعمل التطبيق بنظام تسجيل دخول محلي أو وهمي. لتشغيل الحسابات والمزامنة الحقيقية، أضف مفاتيح مشروعك في{' '}
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-mono">.env</code> محلياً أو في{' '}
+            <code className="rounded bg-sand-100 px-1.5 py-0.5 text-xs font-mono">.env</code> محلياً أو في{' '}
             <span className="font-bold">Environment Variables</span> على Vercel:
           </p>
 
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 font-mono text-xs text-slate-700 space-y-1 text-left" dir="ltr">
+          <div className="rounded-2xl border border-line bg-sand-50 p-4 font-mono text-xs text-ink space-y-1 text-left" dir="ltr">
             <div>VITE_FIREBASE_API_KEY</div>
             <div>VITE_FIREBASE_AUTH_DOMAIN</div>
             <div>VITE_FIREBASE_PROJECT_ID</div>
@@ -47,7 +47,7 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
             <div>VITE_FIREBASE_APP_ID</div>
           </div>
 
-          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900 leading-relaxed">
+          <div className="rounded-2xl border border-accent-200 bg-accent-50 p-3.5 text-xs text-accent-700 leading-relaxed">
             تأكد أيضاً من تفعيل <strong>Email/Password</strong> و<strong>Google</strong> في Firebase Authentication، وتطبيق قواعد الأمان الموجودة في ملف{' '}
             <code className="font-mono font-bold">firestore.rules</code> داخل Firestore.
           </div>
@@ -159,28 +159,28 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
   };
 
   return (
-    <div dir="rtl" className="min-h-screen bg-slate-50 flex items-center justify-center p-4 text-slate-900">
-      <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-7 shadow-xl">
+    <div dir="rtl" className="min-h-screen bg-sand-50 flex items-center justify-center p-4 text-ink">
+      <div className="w-full max-w-md rounded-3xl border border-line bg-card p-7 shadow-xl">
         <div className="text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-600 text-xl font-extrabold text-white shadow-md">
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-600 text-xl font-extrabold text-white shadow-md">
             م
           </div>
-          <h1 className="text-2xl font-bold text-slate-900">مَسار — منصة حياتي</h1>
-          <p className="mt-1 text-sm text-slate-500">سجل دخولك لحفظ ومزامنة بياناتك بأمان بين أجهزتك</p>
+          <h1 className="text-2xl font-bold text-ink">مَسار — منصة حياتي</h1>
+          <p className="mt-1 text-sm text-ink-muted">سجل دخولك لحفظ ومزامنة بياناتك بأمان بين أجهزتك</p>
         </div>
 
-        <div className="mt-6 grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-sm">
+        <div className="mt-6 grid grid-cols-2 rounded-xl bg-sand-100 p-1 text-sm">
           <button
             type="button"
             onClick={() => { setAuthMode('login'); setAuthError(''); }}
-            className={`rounded-lg py-2 font-semibold ${authMode === 'login' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
+            className={`rounded-lg py-2 font-semibold ${authMode === 'login' ? 'bg-card text-primary-700 shadow-sm' : 'text-ink-muted'}`}
           >
             تسجيل الدخول
           </button>
           <button
             type="button"
             onClick={() => { setAuthMode('register'); setAuthError(''); }}
-            className={`rounded-lg py-2 font-semibold ${authMode === 'register' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
+            className={`rounded-lg py-2 font-semibold ${authMode === 'register' ? 'bg-card text-primary-700 shadow-sm' : 'text-ink-muted'}`}
           >
             حساب جديد
           </button>
@@ -189,49 +189,49 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
         <form onSubmit={handleAuthSubmit} className="mt-5 space-y-3.5">
           {authMode === 'register' && (
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">الاسم</label>
+              <label className="mb-1 block text-xs font-medium text-ink-muted">الاسم</label>
               <div className="relative">
-                <User className="absolute right-3 top-2.5 h-4 w-4 text-slate-400" />
+                <User className="absolute right-3 top-2.5 h-4 w-4 text-ink-muted" />
                 <input
                   type="text"
                   value={authName}
                   onChange={(e) => setAuthName(e.target.value)}
                   placeholder="الاسم..."
-                  className="w-full rounded-xl border border-slate-300 py-2 pr-9 pl-3 text-sm focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-xl border border-line-strong py-2 pr-9 pl-3 text-sm focus:border-primary-500 focus:outline-none"
                 />
               </div>
             </div>
           )}
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">البريد الإلكتروني</label>
+            <label className="mb-1 block text-xs font-medium text-ink-muted">البريد الإلكتروني</label>
             <div className="relative">
-              <Mail className="absolute right-3 top-2.5 h-4 w-4 text-slate-400" />
+              <Mail className="absolute right-3 top-2.5 h-4 w-4 text-ink-muted" />
               <input
                 type="email"
                 value={authEmail}
                 onChange={(e) => setAuthEmail(e.target.value)}
                 placeholder="name@example.com"
-                className="w-full rounded-xl border border-slate-300 py-2 pr-9 pl-3 text-sm focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-line-strong py-2 pr-9 pl-3 text-sm focus:border-primary-500 focus:outline-none"
               />
             </div>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">كلمة المرور</label>
+            <label className="mb-1 block text-xs font-medium text-ink-muted">كلمة المرور</label>
             <div className="relative">
-              <Lock className="absolute right-3 top-2.5 h-4 w-4 text-slate-400" />
+              <Lock className="absolute right-3 top-2.5 h-4 w-4 text-ink-muted" />
               <input
                 type={showPassword ? 'text' : 'password'}
                 value={authPassword}
                 onChange={(e) => setAuthPassword(e.target.value)}
                 placeholder="••••••••"
                 autoComplete={authMode === 'register' ? 'new-password' : 'current-password'}
-                className="w-full rounded-xl border border-slate-300 py-2 pr-9 pl-10 text-sm focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-line-strong py-2 pr-9 pl-10 text-sm focus:border-primary-500 focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
                 aria-label={showPassword ? 'إخفاء كلمة السر' : 'إظهار كلمة السر'}
-                className="absolute left-2 top-2 rounded-lg p-1 text-slate-400 hover:text-slate-700"
+                className="absolute left-2 top-2 rounded-lg p-1 text-ink-muted hover:text-ink"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -243,41 +243,41 @@ export default function AuthScreen({ onAuthenticated, showToast }) {
                 type="button"
                 onClick={handleForgotPassword}
                 disabled={loading}
-                className="text-xs font-semibold text-emerald-700 hover:underline disabled:opacity-60"
+                className="text-xs font-semibold text-primary-700 hover:underline disabled:opacity-60"
               >
                 نسيت كلمة السر؟
               </button>
-              {resetSentTo && <span className="text-[11px] text-slate-500">اتبعت لـ {resetSentTo}</span>}
+              {resetSentTo && <span className="text-[11px] text-ink-muted">اتبعت لـ {resetSentTo}</span>}
             </div>
           )}
           {resetSentTo && (
-            <p className="rounded-xl bg-emerald-50 px-3 py-2 text-xs leading-relaxed text-emerald-800">
+            <p className="rounded-xl bg-primary-50 px-3 py-2 text-xs leading-relaxed text-primary-800">
               بعتنالك رسالة على {resetSentTo} فيها لينك تحدّد منه كلمة سر جديدة. اللينك بيشتغل مرة واحدة، ومفيش كلمة سر بتتبعت في الرسالة نفسها.
             </p>
           )}
-          {authError && <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-600">{authError}</p>}
+          {authError && <p className="rounded-xl bg-danger-50 px-3 py-2 text-xs text-danger-600">{authError}</p>}
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white hover:bg-emerald-500 shadow-sm disabled:opacity-60"
+            className="w-full rounded-xl bg-primary-600 py-2.5 text-sm font-bold text-white hover:bg-primary-500 shadow-sm disabled:opacity-60"
           >
             {loading ? 'جاري التنفيذ...' : authMode === 'login' ? 'دخول' : 'إنشاء حساب'}
           </button>
         </form>
 
-        <div className="my-4 flex items-center gap-3 text-xs text-slate-400">
-          <div className="h-px flex-1 bg-slate-200" />
+        <div className="my-4 flex items-center gap-3 text-xs text-ink-muted">
+          <div className="h-px flex-1 bg-sand-200" />
           <span>أو</span>
-          <div className="h-px flex-1 bg-slate-200" />
+          <div className="h-px flex-1 bg-sand-200" />
         </div>
 
         <button
           type="button"
           onClick={handleGoogleLogin}
           disabled={loading}
-          className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-slate-50 py-2.5 text-sm font-bold text-slate-800 hover:border-emerald-500 disabled:opacity-60"
+          className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-line-strong bg-sand-50 py-2.5 text-sm font-bold text-ink hover:border-primary-500 disabled:opacity-60"
         >
-          <ShieldCheck className="h-4 w-4 text-sky-600" />
+          <ShieldCheck className="h-4 w-4 text-primary-600" />
           <span>الدخول بحساب Google</span>
         </button>
       </div>

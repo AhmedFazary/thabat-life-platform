@@ -11,11 +11,20 @@ const LOGOUT_KEY = 'masar-test:logged-out';
 const CALLS_KEY = 'masar-test:calls';
 const PHOTO = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiIGZpbGw9IiMxMGI5ODEiLz48L3N2Zz4=';
 
+// مفتاح للاختبار: حساب من غير صورة جوجل
+const NO_PHOTO = (() => {
+  try {
+    return localStorage.getItem('masar-test:no-photo') === '1';
+  } catch {
+    return false;
+  }
+})();
+
 const TEST_USER = {
   uid: 'test-uid-123',
   displayName: 'أحمد تجريبي',
   email: 'test@masar.local',
-  photoURL: PHOTO,
+  photoURL: NO_PHOTO ? '' : PHOTO,
   providerData: [{ providerId: 'password' }],
 };
 

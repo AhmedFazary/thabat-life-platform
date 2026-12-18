@@ -249,8 +249,8 @@ async function main() {
     // ── 7) البروفايل: تغيير كلمة السر بكلمة السر الحالية + تأكيد إيميل ──
     await page.getByRole('button', { name: 'النهاردة' }).first().click();
     await sleep(400);
-    await page.getByRole('button', { name: 'الملف' }).click();
-    await page.waitForSelector('text=تغيير كلمة السر', { timeout: 10000 });
+    await page.getByRole('button', { name: 'الملف الشخصي', exact: true }).click();
+    await page.waitForSelector('input[placeholder="كلمة السر الحالية"]', { timeout: 10000 });
     check('profile explains the email-confirmed password change', (await page.locator('text=كلمة السر ما بتتغيرش غير لما تفتح اللينك').count()) > 0);
     const pwInput = page.getByPlaceholder('كلمة السر الحالية');
     await pwInput.fill('غلط-تماما');
@@ -265,18 +265,20 @@ async function main() {
     check('reauthenticate + reset email were both requested', calls.some((c) => c.kind === 'requestPasswordChange') && calls.some((c) => c.kind === 'passwordResetEmailSent'));
     check('no password is ever written into the profile data', !JSON.stringify(await readDoc()).includes('Current#123'));
     await page.screenshot({ path: `${SHOTS}/masar-profile-password-390.png`, fullPage: true });
-    await page.getByRole('button', { name: 'إلغاء' }).click();
+    await page.locator('[data-testid="profile-close"]').click();
     await sleep(300);
 
     // ── 8) عقل الحساب: النقطة معاها سطر بيقول الناقص ──
-    await page.getByRole('button', { name: 'المزيد' }).first().click();
+    await page.getByRole('button', { name: 'الأقسام والأدوات', exact: true }).first().click();
     await sleep(250);
     await page.getByRole('button', { name: 'تنشيط الذاكرة' }).first().click();
     await page.waitForSelector('text=النقطة بتزيد من التمارين بس', { timeout: 10000 });
     check('brain score comes with an explanation line', (await page.locator('text=فاضل').count()) > 0);
 
     // ── 9) تسجيل الخروج → شاشة الدخول: إظهار/إخفاء + نسيت كلمة السر ──
-    await page.getByRole('button', { name: 'خروج' }).click();
+    // خروج بقى جوه قائمة الأدوات (⋯)
+    await page.getByRole('button', { name: 'الأقسام والأدوات', exact: true }).click();
+    await page.getByRole('button', { name: 'خروج', exact: true }).click();
     await page.waitForSelector('text=سجل دخولك لحفظ ومزامنة بياناتك', { timeout: 10000 });
     const pwField = page.locator('input[type="password"]').first();
     await pwField.fill('secret123');
@@ -342,11 +344,11 @@ async function main() {
     check('monthly view shows the cumulative column', (await page.locator('th', { hasText: 'التراكمي' }).count()) > 0);
 
     // ── 10d) المزيد: كروت بأيقونات ووصف ──
-    await page.getByRole('button', { name: 'المزيد' }).first().click();
+    await page.getByRole('button', { name: 'الأقسام والأدوات', exact: true }).first().click();
     await sleep(300);
     check('more screen shows described cards', (await page.locator('text=مهام المشاريع ومؤقت 25 دقيقة').count()) > 0);
     check('more screen still opens every section', (await page.locator('button', { hasText: 'جدول الشهر' }).count()) > 0);
-    await page.getByRole('button', { name: 'المزيد' }).first().click();
+    await page.getByRole('button', { name: 'الأقسام والأدوات', exact: true }).first().click();
     await sleep(200);
 
     // ── 10e) الفلوس: لصق رسالة تحويل + استيراد كشف CSV ──
@@ -383,7 +385,7 @@ async function main() {
     await page.screenshot({ path: `${SHOTS}/masar-finance-import-390.png`, fullPage: true });
 
     // ── 10f) المهام: مجموعات + صف بعنوان وموعد + زر إضافة ──
-    await page.getByRole('button', { name: 'المزيد' }).first().click();
+    await page.getByRole('button', { name: 'الأقسام والأدوات', exact: true }).first().click();
     await sleep(250);
     await page.getByRole('button', { name: /العمل والتركيز/ }).first().click();
     await sleep(500);

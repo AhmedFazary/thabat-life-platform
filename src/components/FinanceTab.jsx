@@ -104,137 +104,137 @@ export default function FinanceTab({ ctx }) {
 
   return (
           <div className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-              <div className="flex items-center gap-2 font-bold"><Calendar className="h-5 w-5 text-emerald-600" /><span>حسابات شهر:</span></div>
-              <input type="month" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} className="rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-medium" />
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-card p-4 shadow-sm">
+              <div className="flex items-center gap-2 font-bold"><Calendar className="h-5 w-5 text-primary-600" /><span>حسابات شهر:</span></div>
+              <input type="month" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} className="rounded-xl border border-line-strong px-3.5 py-2 text-sm font-medium" />
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="text-xs text-slate-500">دخل الشهر</div><div className="mt-2 text-2xl font-bold text-emerald-600">{financeSummary.income.toLocaleString()} ج.م</div></div>
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="text-xs text-slate-500">مصاريف الشهر</div><div className="mt-2 text-2xl font-bold text-rose-500">{financeSummary.expenses.toLocaleString()} ج.م</div></div>
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="text-xs text-slate-500">ادخار الشهر</div><div className="mt-2 text-2xl font-bold text-amber-500">{financeSummary.saving.toLocaleString()} ج.م</div></div>
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="text-xs text-slate-500">الرصيد المتاح</div><div className="mt-2 text-2xl font-bold text-sky-600">{financeSummary.balance.toLocaleString()} ج.م</div></div>
+              <div className="rounded-2xl border border-line bg-card p-4 shadow-sm"><div className="text-xs text-ink-muted">دخل الشهر</div><div className="mt-2 text-2xl font-bold text-primary-600">{financeSummary.income.toLocaleString()} ج.م</div></div>
+              <div className="rounded-2xl border border-line bg-card p-4 shadow-sm"><div className="text-xs text-ink-muted">مصاريف الشهر</div><div className="mt-2 text-2xl font-bold text-danger-600">{financeSummary.expenses.toLocaleString()} ج.م</div></div>
+              <div className="rounded-2xl border border-line bg-card p-4 shadow-sm"><div className="text-xs text-ink-muted">ادخار الشهر</div><div className="mt-2 text-2xl font-bold text-accent-600">{financeSummary.saving.toLocaleString()} ج.م</div></div>
+              <div className="rounded-2xl border border-line bg-card p-4 shadow-sm"><div className="text-xs text-ink-muted">الرصيد المتاح</div><div className="mt-2 text-2xl font-bold text-primary-600">{financeSummary.balance.toLocaleString()} ج.م</div></div>
             </div>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
               <div className="space-y-6 lg:col-span-2">
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
-                  <div className="flex items-center gap-2 font-bold text-sky-600">
+                <div className="rounded-2xl border border-line bg-card p-5 shadow-sm space-y-4">
+                  <div className="flex items-center gap-2 font-bold text-primary-600">
                     <MessageSquareText className="h-5 w-5" />
                     <span>استيراد حركة برسالة أو كشف حساب</span>
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-600">الصق نص رسالة تحويل أو دفع (بنك / إنستاباي / محفظة)</label>
+                    <label className="mb-1 block text-xs font-medium text-ink-muted">الصق نص رسالة تحويل أو دفع (بنك / إنستاباي / محفظة)</label>
                     <textarea
                       rows={2}
                       value={smsText}
                       onChange={(e) => { setSmsText(e.target.value); setPreview(null); }}
                       placeholder="مثال: تم خصم 250.00 ج.م من حسابك عبر إنستاباي — تحويل إلى أحمد"
-                      className="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm"
+                      className="w-full rounded-xl border border-line-strong px-4 py-2.5 text-sm"
                     />
                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <button type="button" onClick={readMessage} className="rounded-xl bg-sky-600 px-4 py-2 text-sm font-bold text-white">اقرأ الرسالة</button>
-                      <span className="text-[11px] text-slate-500">بيقرا المبلغ والنوع وطريقة الدفع لوحده</span>
+                      <button type="button" onClick={readMessage} className="rounded-xl bg-primary-600 px-4 py-2 text-sm font-bold text-white">اقرأ الرسالة</button>
+                      <span className="text-[11px] text-ink-muted">بيقرا المبلغ والنوع وطريقة الدفع لوحده</span>
                     </div>
                   </div>
 
                   {preview && (
-                    <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 space-y-2">
+                    <div className="rounded-xl border border-primary-200 bg-primary-50 p-3 space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-sky-900">اللي فهمته</span>
-                        <span className="text-lg font-extrabold text-sky-900">{preview.amount.toLocaleString('ar-EG-u-nu-latn')} ج.م</span>
+                        <span className="text-xs font-bold text-primary-800">اللي فهمته</span>
+                        <span className="text-lg font-extrabold text-primary-800">{preview.amount.toLocaleString('ar-EG-u-nu-latn')} ج.م</span>
                       </div>
                       <input
                         type="text"
                         value={preview.title}
                         onChange={(e) => setPreview({ ...preview, title: e.target.value })}
-                        className="w-full rounded-lg border border-sky-200 bg-white px-3 py-1.5 text-sm"
+                        className="w-full rounded-lg border border-primary-200 bg-card px-3 py-1.5 text-sm"
                       />
                       <div className="flex flex-wrap items-center gap-1.5">
                         {[{ id: 'expense', label: 'مصروف' }, { id: 'income', label: 'دخل' }].map((t) => (
-                          <button key={t.id} type="button" onClick={() => setPreview({ ...preview, type: t.id })} className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${preview.type === t.id ? 'bg-sky-600 text-white' : 'bg-white text-slate-600 border border-slate-200'}`}>{t.label}</button>
+                          <button key={t.id} type="button" onClick={() => setPreview({ ...preview, type: t.id })} className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${preview.type === t.id ? 'bg-primary-600 text-white' : 'bg-card text-ink-muted border border-line'}`}>{t.label}</button>
                         ))}
-                        <span className="mx-1 h-4 w-px bg-sky-200" />
+                        <span className="mx-1 h-4 w-px bg-primary-200" />
                         {PAYMENT_METHODS.map((m) => {
                           const Icon = METHOD_ICON[m.id] || Wallet;
                           return (
-                            <button key={m.id} type="button" onClick={() => setPreview({ ...preview, method: m.id })} className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold ${preview.method === m.id ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-200'}`}>
+                            <button key={m.id} type="button" onClick={() => setPreview({ ...preview, method: m.id })} className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold ${preview.method === m.id ? 'bg-ink text-white' : 'bg-card text-ink-muted border border-line'}`}>
                               <Icon className="h-3 w-3" /> {m.label}
                             </button>
                           );
                         })}
                       </div>
                       <div className="flex gap-2 pt-1">
-                        <button type="button" onClick={savePreview} className="flex items-center gap-1 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white"><Check className="h-4 w-4" /> سجّل الحركة</button>
-                        <button type="button" onClick={() => setPreview(null)} className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600">إلغاء</button>
+                        <button type="button" onClick={savePreview} className="flex items-center gap-1 rounded-xl bg-primary-600 px-4 py-2 text-sm font-bold text-white"><Check className="h-4 w-4" /> سجّل الحركة</button>
+                        <button type="button" onClick={() => setPreview(null)} className="rounded-xl border border-line px-3 py-2 text-xs text-ink-muted">إلغاء</button>
                       </div>
                     </div>
                   )}
 
-                  <div className="border-t border-slate-100 pt-3">
-                    <label className="mb-1 block text-xs font-medium text-slate-600">أو ارفع كشف حساب (CSV / TSV)</label>
+                  <div className="border-t border-line pt-3">
+                    <label className="mb-1 block text-xs font-medium text-ink-muted">أو ارفع كشف حساب (CSV / TSV)</label>
                     <div className="flex flex-wrap items-center gap-2">
-                      <label className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700">
+                      <label className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-line-strong bg-sand-50 px-3 py-2 text-sm font-medium text-ink">
                         <Upload className="h-4 w-4" />
                         اختار ملف
                         <input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" onChange={readFile} className="hidden" />
                       </label>
-                      <span className="text-[11px] text-slate-500">كل حاجة بتتقرأ على جهازك، مفيش رفع لأي سيرفر</span>
+                      <span className="text-[11px] text-ink-muted">كل حاجة بتتقرأ على جهازك، مفيش رفع لأي سيرفر</span>
                     </div>
-                    <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">{SUPPORTED_STATEMENT_FORMATS}</p>
-                    {fileError && <p className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-[11px] text-rose-700">{fileError}</p>}
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-ink-muted">{SUPPORTED_STATEMENT_FORMATS}</p>
+                    {fileError && <p className="mt-2 rounded-lg bg-danger-50 px-3 py-2 text-[11px] text-danger-700">{fileError}</p>}
                     {stmt && (
-                      <div className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
-                        <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
+                      <div className="mt-2 rounded-xl border border-primary-200 bg-primary-50 p-3">
+                        <div className="flex items-center gap-2 text-xs font-bold text-primary-900">
                           <FileText className="h-4 w-4" />
                           اتقرأ {stmt.rows.length} حركة{stmt.skipped ? ` (تخطينا ${stmt.skipped} صف من غير مبلغ)` : ''}
                         </div>
-                        <ul className="mt-1.5 space-y-0.5 text-[11px] text-emerald-900/90">
+                        <ul className="mt-1.5 space-y-0.5 text-[11px] text-primary-900/90">
                           {stmt.rows.slice(0, 3).map((r, i) => (
                             <li key={i}>• {r.title} — {r.amount.toLocaleString('ar-EG-u-nu-latn')} ج.م ({r.type === 'income' ? 'دخل' : 'مصروف'})</li>
                           ))}
                           {stmt.rows.length > 3 && <li>• و{stmt.rows.length - 3} كمان…</li>}
                         </ul>
-                        <button type="button" onClick={saveStatement} className="mt-2 flex items-center gap-1 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white"><Check className="h-4 w-4" /> أضف {stmt.rows.length} حركة</button>
+                        <button type="button" onClick={saveStatement} className="mt-2 flex items-center gap-1 rounded-xl bg-primary-600 px-4 py-2 text-sm font-bold text-white"><Check className="h-4 w-4" /> أضف {stmt.rows.length} حركة</button>
                       </div>
                     )}
                   </div>
                 </div>
 
-                <form onSubmit={handleAddTransaction} className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:grid-cols-4">
-                  <input type="text" value={newTxTitle} onChange={(e) => setNewTxTitle(e.target.value)} placeholder="المصروف أو الدخل..." className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm sm:col-span-2" />
-                  <input type="number" value={newTxAmount} onChange={(e) => setNewTxAmount(e.target.value)} placeholder="المبلغ" className="rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+                <form onSubmit={handleAddTransaction} className="grid grid-cols-1 gap-3 rounded-2xl border border-line bg-card p-5 shadow-sm sm:grid-cols-4">
+                  <input type="text" value={newTxTitle} onChange={(e) => setNewTxTitle(e.target.value)} placeholder="المصروف أو الدخل..." className="rounded-xl border border-line-strong px-4 py-2.5 text-sm sm:col-span-2" />
+                  <input type="number" value={newTxAmount} onChange={(e) => setNewTxAmount(e.target.value)} placeholder="المبلغ" className="rounded-xl border border-line-strong px-3 py-2.5 text-sm" />
                   <div className="flex gap-2">
-                    <select value={newTxType} onChange={(e) => setNewTxType(e.target.value)} className="flex-1 rounded-xl border border-slate-300 px-2 py-2.5 text-sm">
+                    <select value={newTxType} onChange={(e) => setNewTxType(e.target.value)} className="flex-1 rounded-xl border border-line-strong px-2 py-2.5 text-sm">
                       <option value="expense">مصروف</option>
                       <option value="income">دخل</option>
                       <option value="saving">ادخار</option>
                     </select>
-                    <button type="submit" className="whitespace-nowrap rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white">تسجيل</button>
+                    <button type="submit" className="whitespace-nowrap rounded-xl bg-primary-600 px-4 py-2.5 text-sm font-bold text-white">تسجيل</button>
                   </div>
                 </form>
 
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-2.5">
+                <div className="rounded-2xl border border-line bg-card p-5 shadow-sm space-y-2.5">
                   <h3 className="font-bold">سجل شهر {selectedMonth}</h3>
                   {monthTransactions.map((tx) => (
-                    <div key={tx.id} className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                    <div key={tx.id} className="flex items-center justify-between rounded-xl border border-line bg-sand-50 px-4 py-3">
                       <div>
                         <div className="font-medium">{tx.title}</div>
-                        <div className="text-xs text-slate-500">{tx.date} • {tx.source}</div>
+                        <div className="text-xs text-ink-muted">{tx.date} • {tx.source}</div>
                       </div>
                       <div className="flex items-center gap-3">
-                        <span className={`font-bold ${tx.type === 'income' ? 'text-emerald-600' : tx.type === 'saving' ? 'text-amber-500' : 'text-rose-500'}`}>
+                        <span className={`font-bold ${tx.type === 'income' ? 'text-primary-600' : tx.type === 'saving' ? 'text-accent-600' : 'text-danger-600'}`}>
                           {tx.type === 'income' ? '+' : '-'}{tx.amount.toLocaleString()} ج.م
                         </span>
-                        <button onClick={() => deleteTransaction(tx.id)} className="text-slate-400 hover:text-rose-500"><Trash2 className="h-4 w-4" /></button>
+                        <button onClick={() => deleteTransaction(tx.id)} className="text-ink-muted hover:text-danger-600"><Trash2 className="h-4 w-4" /></button>
                       </div>
                     </div>
                   ))}
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="rounded-2xl border border-line bg-card p-5 shadow-sm">
                 <h3 className="mb-4 font-bold">توزيع شهر {selectedMonth}</h3>
                 <div className="h-64 w-full">
                   <ResponsiveContainer width="100%" height="100%">

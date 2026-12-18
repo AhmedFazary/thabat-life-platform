@@ -23,12 +23,12 @@ function endOfWeekKey() {
 }
 
 const GROUP_DEFS = [
-  { id: 'overdue', label: 'متأخرة', tone: 'text-rose-600', dot: 'bg-rose-500' },
-  { id: 'today', label: 'النهاردة', tone: 'text-emerald-700', dot: 'bg-emerald-500' },
-  { id: 'tomorrow', label: 'بكرة', tone: 'text-sky-700', dot: 'bg-sky-500' },
-  { id: 'week', label: 'الأسبوع ده', tone: 'text-indigo-700', dot: 'bg-indigo-500' },
-  { id: 'later', label: 'لاحقًا', tone: 'text-slate-600', dot: 'bg-slate-400' },
-  { id: 'none', label: 'بدون موعد', tone: 'text-slate-500', dot: 'bg-slate-300' },
+  { id: 'overdue', label: 'متأخرة', tone: 'text-danger-600', dot: 'bg-danger-500' },
+  { id: 'today', label: 'النهاردة', tone: 'text-primary-700', dot: 'bg-primary-500' },
+  { id: 'tomorrow', label: 'بكرة', tone: 'text-primary-700', dot: 'bg-primary-500' },
+  { id: 'week', label: 'الأسبوع ده', tone: 'text-primary-700', dot: 'bg-primary-500' },
+  { id: 'later', label: 'لاحقًا', tone: 'text-ink-muted', dot: 'bg-sand-300' },
+  { id: 'none', label: 'بدون موعد', tone: 'text-ink-muted', dot: 'bg-sand-300' },
 ];
 
 function dueLabel(due, today, tomorrow) {
@@ -99,33 +99,33 @@ export default function TaskList({
   const row = (task) => {
     const isDone = task.status === 'done';
     return (
-      <div key={task.id} className="group flex items-center gap-2.5 border-b border-slate-100 px-1 py-2.5 last:border-0">
+      <div key={task.id} className="group flex items-center gap-2.5 border-b border-line px-1 py-2.5 last:border-0">
         <button
           onClick={() => onToggle(task.id)}
           aria-label={isDone ? 'إرجاع المهمة' : 'إنهاء المهمة'}
-          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition ${
-            isDone ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 text-transparent hover:border-emerald-500'
+          className={`hit flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition ${
+            isDone ? 'border-primary-600 bg-primary-600 text-white' : 'border-line-strong text-transparent hover:border-primary-500'
           }`}
         >
           <Check className="h-3.5 w-3.5 stroke-[3]" />
         </button>
         <div className="min-w-0 flex-1">
-          <div className={`truncate text-sm ${isDone ? 'text-slate-400 line-through' : 'font-medium text-slate-800'}`}>
+          <div className={`truncate text-sm ${isDone ? 'text-ink-muted line-through' : 'font-medium text-ink'}`}>
             {task.title}
           </div>
-          <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
+          <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-ink-muted">
             <Clock className="h-3 w-3" />
             <span>{dueLabel(task.due, today, tomorrow)}</span>
-            {task.project && task.project !== 'عام' && <span className="text-slate-400">• {task.project}</span>}
+            {task.project && task.project !== 'عام' && <span className="text-ink-muted">• {task.project}</span>}
             {task.priority === 'عالية' && !isDone && (
-              <span className="rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-600">عالية</span>
+              <span className="rounded bg-danger-50 px-1.5 py-0.5 text-[10px] font-bold text-danger-600">عالية</span>
             )}
           </div>
         </div>
         <button
           onClick={() => onDelete(task.id)}
           aria-label="حذف المهمة"
-          className="shrink-0 rounded-lg p-1.5 text-slate-300 opacity-0 transition hover:bg-rose-50 hover:text-rose-500 group-hover:opacity-100"
+          className="shrink-0 rounded-lg p-1.5 text-ink-muted opacity-0 transition hover:bg-danger-50 hover:text-danger-600 group-hover:opacity-100"
         >
           <Trash2 className="h-4 w-4" />
         </button>
@@ -134,15 +134,15 @@ export default function TaskList({
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2.5">
-        <span className="text-xs font-bold text-slate-700">
+    <div className="rounded-2xl border border-line bg-card shadow-sm">
+      <div className="flex items-center justify-between border-b border-line px-3 py-2.5">
+        <span className="text-xs font-bold text-ink">
           {compact ? 'مهام النهاردة' : 'كل المهام'}
         </span>
         <button
           onClick={() => setAdding((v) => !v)}
           aria-label="إضافة مهمة"
-          className="flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-500"
+          className="flex items-center gap-1 rounded-lg bg-primary-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-primary-500"
         >
           {adding ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
           {adding ? 'إلغاء' : 'مهمة'}
@@ -150,7 +150,7 @@ export default function TaskList({
       </div>
 
       {adding && (
-        <div className="border-b border-slate-100 bg-slate-50/70 p-2.5">
+        <div className="border-b border-line bg-sand-100/70 p-2.5">
           <input
             autoFocus
             type="text"
@@ -162,7 +162,7 @@ export default function TaskList({
             }}
             placeholder="اسم المهمة..."
             aria-label="اسم المهمة الجديدة"
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="w-full rounded-lg border border-line-strong px-3 py-2 text-sm"
           />
           <div className="mt-2 flex items-center gap-2">
             <input
@@ -170,9 +170,9 @@ export default function TaskList({
               value={due}
               onChange={(e) => setDue(e.target.value)}
               aria-label="موعد المهمة"
-              className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+              className="rounded-lg border border-line-strong px-2 py-1.5 text-xs"
             />
-            <button onClick={submit} className="mr-auto rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white">
+            <button onClick={submit} className="mr-auto rounded-lg bg-primary-600 px-3 py-1.5 text-xs font-bold text-white">
               إضافة
             </button>
           </div>
@@ -181,7 +181,7 @@ export default function TaskList({
 
       <div className="px-2 pb-2">
         {visibleDefs.length === 0 && (
-          <p className="px-2 py-6 text-center text-xs text-slate-500">{emptyHint}</p>
+          <p className="px-2 py-6 text-center text-xs text-ink-muted">{emptyHint}</p>
         )}
         {visibleDefs.map((def) => {
           const list = compact ? groups[def.id].slice(0, compactLimit) : groups[def.id];
@@ -191,7 +191,7 @@ export default function TaskList({
               <div className="flex items-center gap-1.5 px-1 py-1">
                 <span className={`h-1.5 w-1.5 rounded-full ${def.dot}`} />
                 <span className={`text-[11px] font-bold ${def.tone}`}>{def.label}</span>
-                <span className="text-[10px] text-slate-400">({groups[def.id].length})</span>
+                <span className="text-[10px] text-ink-muted">({groups[def.id].length})</span>
               </div>
               {list.map(row)}
             </div>
@@ -200,9 +200,9 @@ export default function TaskList({
         {!compact && doneTasks.length > 0 && (
           <div className="mt-2">
             <div className="flex items-center gap-1.5 px-1 py-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              <span className="text-[11px] font-bold text-emerald-700">خلصتها</span>
-              <span className="text-[10px] text-slate-400">({doneTasks.length})</span>
+              <span className="h-1.5 w-1.5 rounded-full bg-primary-400" />
+              <span className="text-[11px] font-bold text-primary-700">خلصتها</span>
+              <span className="text-[10px] text-ink-muted">({doneTasks.length})</span>
             </div>
             {doneTasks.slice(0, 10).map(row)}
           </div>

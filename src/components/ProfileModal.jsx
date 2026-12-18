@@ -1,37 +1,21 @@
-import React, { useEffect, useState } from 'react';
-import { Camera, Eye, EyeOff, ShieldCheck, Smartphone, Share } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Camera, Eye, EyeOff, ShieldCheck, Smartphone, Share, X } from 'lucide-react';
 import { updateUserAccount, requestPasswordChangeWithEmailConfirmation } from '../firebase';
 import { subscribeInstallState, promptInstall, isIOS } from '../lib/pwa';
+import { AVATAR, shrinkImage, canAddImage, formatBytes } from '../lib/images';
+import Avatar from './Avatar';
 
-function resizeImageToDataUrl(file, maxSize = 256, quality = 0.8) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('read_failed'));
-    reader.onload = (ev) => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('img_failed'));
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        let w = img.width;
-        let h = img.height;
-        if (w > h && w > maxSize) {
-          h = Math.round((h * maxSize) / w);
-          w = maxSize;
-        } else if (h >= w && h > maxSize) {
-          w = Math.round((w * maxSize) / h);
-          h = maxSize;
-        }
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL('image/jpeg', quality));
-      };
-      img.src = ev.target.result;
-    };
-    reader.readAsDataURL(file);
-  });
-}
+// ستايل واحد لكل الحقول في الشاشة: نفس الخط، نفس الحواف، نفس المسافات
+const FIELD =
+  'w-full rounded-2xl border border-line bg-card px-4 py-3 text-[15px] text-ink outline-none transition placeholder:text-ink-muted focus:border-primary-500 focus:ring-2 focus:ring-primary-100';
+const LABEL = 'mb-1.5 block text-[13px] font-medium text-ink-muted';
+const PRIMARY =
+  'w-full rounded-2xl bg-primary-600 py-3 text-[15px] font-bold text-white transition disabled:opacity-50';
+// الأزرار الثانوية نص أخضر من غير صندوق، عشان ماتتلخبطش مع الحقول
+const SECONDARY =
+  'w-full rounded-2xl border border-primary-600 bg-primary-50 py-3 text-[15px] font-bold text-primary-700 transition hover:bg-primary-100 disabled:border-line disabled:bg-sand-100 disabled:text-ink-muted';
+const SECTION_TITLE = 'text-[15px] font-bold text-ink';
+const SECTION_TEXT = 'mt-1 text-[13px] leading-relaxed text-ink-muted';
 
 export default function ProfileModal({
   open,
@@ -54,21 +38,68 @@ export default function ProfileModal({
   const [saving, setSaving] = useState(false);
   const [install, setInstall] = useState({ canInstall: false, installed: false });
   const [installNote, setInstallNote] = useState('');
+  const cardRef = useRef(null);
+  const restoreFocusRef = useRef(null);
 
   useEffect(() => subscribeInstallState(setInstall), []);
+
+  // إغلاق بمفتاح Escape
+  useEffect(() => {
+    if (!open) return undefined;
+    restoreFocusRef.current = document.activeElement;
+    const onKey = (event) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    const id = setTimeout(() => cardRef.current?.focus(), 30);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      clearTimeout(id);
+      const back = restoreFocusRef.current;
+      if (back && typeof back.focus === 'function') back.focus();
+    };
+  }, [open, onClose]);
+
+  // الظل السفلي بيظهر بس لما المحتوى يطول ويعوز تمرير
+  const scrollRef = useRef(null);
+  const [scrollable, setScrollable] = useState(false);
+  useEffect(() => {
+    if (!open) return undefined;
+    const el = scrollRef.current;
+    if (!el) return undefined;
+    const check = () => setScrollable(el.scrollHeight - el.clientHeight > 4);
+    check();
+    const later = setTimeout(check, 350);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(check) : null;
+    if (ro) ro.observe(el);
+    el.addEventListener('scroll', check, { passive: true });
+    window.addEventListener('resize', check);
+    return () => {
+      clearTimeout(later);
+      if (ro) ro.disconnect();
+      el.removeEventListener('scroll', check);
+      window.removeEventListener('resize', check);
+    };
+  }, [open]);
 
   if (!open) return null;
 
   const ios = isIOS();
   const showInstall = !install.installed && (install.canInstall || ios);
+  const avatar = data.profile?.avatar || session?.photo || '';
 
   const handleAvatarUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setError('');
     try {
-      const resized = await resizeImageToDataUrl(file, 256, 0.8);
-      setData((prev) => ({ ...prev, profile: { ...(prev.profile || {}), avatar: resized } }));
-      showToast('تم تصغير الصورة وتجهيزها للحفظ');
+      const result = await shrinkImage(file, AVATAR);
+      if (!canAddImage(data, result.bytes)) {
+        setError(`مساحة الصور قربت تخلص (${formatBytes(result.bytes)} للصورة). امسح صورة قديمة من الملاحظات الأول.`);
+        return;
+      }
+      setData((prev) => ({ ...prev, profile: { ...(prev.profile || {}), avatar: result.dataUrl } }));
+      showToast(`تم تجهيز الصورة (${formatBytes(result.bytes)})`);
     } catch {
       setError('تعذر قراءة الصورة، جرب صورة أخرى.');
     }
@@ -96,7 +127,7 @@ export default function ProfileModal({
       );
     } catch (err) {
       if (err?.code === 'auth/requires-recent-login') {
-        setError('لتغيير البريد أو كلمة السر، سجل خروجك ثم ادخل مرة أخرى ثم أعد المحاولة.');
+        setError('لتغيير البريد أو كلمة السر، سجّل خروجك وادخل تاني، وبعدين جرّب تاني.');
       } else {
         setError('تعذر تحديث بيانات الحساب. تأكد من صحة البيانات.');
       }
@@ -106,105 +137,131 @@ export default function ProfileModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
-        <h3 className="text-lg font-bold text-slate-900">تعديل الحساب والملف الشخصي</h3>
-        <form onSubmit={saveProfile} className="mt-4 space-y-3.5">
-          <div className="flex items-center gap-4">
-            <label className="relative cursor-pointer">
-              {data.profile?.avatar || session?.photo ? (
-                <img src={data.profile?.avatar || session?.photo} alt="" className="h-16 w-16 rounded-full object-cover border-2 border-emerald-500" />
-              ) : (
-                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-600 text-2xl font-bold text-white">
-                  {(session?.name || 'أ')[0]}
-                </div>
-              )}
-              <span className="absolute -bottom-1 -left-1 rounded-full bg-slate-900 p-1.5 text-white">
-                <Camera className="h-3 w-3" />
-              </span>
-              <input type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
-            </label>
-            <div className="text-xs text-slate-500">اضغط على الصورة لتغييرها (تُصغّر تلقائياً إلى 256×256)</div>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-4 backdrop-blur-sm sm:p-6"
+      data-testid="profile-overlay"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={cardRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="الحساب والملف الشخصي"
+        data-testid="profile-sheet"
+        className="flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-[28px] bg-card font-sans shadow-2xl outline-none sm:max-h-[88vh]"
+      >
+
+        <div className="flex items-start gap-3 px-5 pb-1 pt-3">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="إغلاق"
+            data-testid="profile-close"
+            className="hit rounded-full text-ink-muted transition hover:bg-sand-100 hover:text-ink"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <div className="min-w-0 flex-1 text-right">
+            <h3 className="text-[17px] font-bold text-ink">الحساب والملف الشخصي</h3>
+            <p className="mt-0.5 truncate text-[13px] text-ink-muted">{session?.email}</p>
           </div>
+        </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">الاسم</label>
-            <input
-              type="text"
-              value={editName}
-              onChange={(e) => setEditName(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
+        <div className="relative">
+          <div className="max-h-[calc(85vh-4rem)] overflow-y-auto px-5 pb-14 pt-4 sm:max-h-[calc(88vh-4rem)]" ref={scrollRef} data-testid="profile-scroll">
+          <form onSubmit={saveProfile} className="space-y-4">
+            <div className="flex items-center gap-4">
+              <label className="relative cursor-pointer">
+                <Avatar src={avatar} name={session?.name} size={64} rounded="rounded-full" testId="profile-avatar" />
+                <span className="absolute -bottom-1 -left-1 rounded-full bg-ink p-1.5 text-white">
+                  <Camera className="h-3 w-3" />
+                </span>
+                <input type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
+              </label>
+              <div className="min-w-0 text-[13px] leading-relaxed text-ink-muted">
+                اضغط على الصورة لتغييرها.
+                <br />
+                بنصغّرها ونضغطها قبل الحفظ، فمش بتزوّد حجم حسابك.
+              </div>
+            </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">نبذة عنك</label>
-            <textarea
-              rows={2}
-              value={editBio}
-              onChange={(e) => setEditBio(e.target.value)}
-              placeholder="اكتب هدفك أو معلومة عنك..."
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
+            <div>
+              <label className={LABEL} htmlFor="profile-name">الاسم</label>
+              <input
+                id="profile-name"
+                type="text"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                className={FIELD}
+              />
+            </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">البريد الإلكتروني</label>
-            <input
-              type="email"
-              value={editEmail}
-              onChange={(e) => setEditEmail(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
+            <div>
+              <label className={LABEL} htmlFor="profile-bio">نبذة عنك</label>
+              <textarea
+                id="profile-bio"
+                rows={2}
+                value={editBio}
+                onChange={(e) => setEditBio(e.target.value)}
+                placeholder="اكتب هدفك أو معلومة عنك..."
+                className={FIELD}
+              />
+            </div>
 
-          {error && <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-600">{error}</p>}
+            <div>
+              <label className={LABEL} htmlFor="profile-email">البريد الإلكتروني</label>
+              <input
+                id="profile-email"
+                type="email"
+                value={editEmail}
+                onChange={(e) => setEditEmail(e.target.value)}
+                className={FIELD}
+              />
+            </div>
 
-          <div className="flex gap-2 pt-2">
-            <button
-              type="submit"
-              disabled={saving}
-              className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white disabled:opacity-60"
-            >
+            {error && <p className="text-[13px] leading-relaxed text-danger-600">{error}</p>}
+
+            <button type="submit" disabled={saving} className={PRIMARY}>
               {saving ? 'جاري الحفظ...' : 'حفظ التعديلات'}
             </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm text-slate-600"
-            >
-              إلغاء
-            </button>
-          </div>
-        </form>
+          </form>
 
-        <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-emerald-600" />
-            <h4 className="text-sm font-bold text-slate-900">تغيير كلمة السر</h4>
-          </div>
-          <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
-            اكتب كلمة السر الحالية، وهنبعت رسالة تأكيد على إيميلك. كلمة السر ما بتتغيرش غير لما تفتح اللينك اللي في الرسالة وتحدد الكلمة الجديدة.
-          </p>
-          <div className="mt-3 flex gap-2">
-            <div className="relative flex-1">
+          <div className="my-6 h-px bg-sand-100" />
+
+          <div>
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-primary-600" />
+              <h4 className={SECTION_TITLE}>كلمة السر</h4>
+            </div>
+            <p className={SECTION_TEXT}>
+              اكتب كلمة السر الحالية، وهنبعت رسالة تأكيد على إيميلك. كلمة السر ما بتتغيرش غير لما تفتح اللينك اللي في الرسالة وتحدد الكلمة الجديدة.
+            </p>
+            <div className="relative mt-3">
               <input
                 type={showCurrent ? 'text' : 'password'}
                 value={currentPassword}
                 onChange={(e) => { setCurrentPassword(e.target.value); setPwNotice(''); }}
                 placeholder="كلمة السر الحالية"
                 autoComplete="current-password"
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 pl-10 text-sm"
+                className={`${FIELD} pl-12`}
               />
               <button
                 type="button"
                 onClick={() => setShowCurrent((v) => !v)}
                 aria-label={showCurrent ? 'إخفاء كلمة السر' : 'إظهار كلمة السر'}
-                className="absolute left-2 top-1.5 rounded-lg p-1 text-slate-400 hover:text-slate-700"
+                className="hit absolute left-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-ink-muted transition hover:text-ink"
               >
                 {showCurrent ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
+            {!currentPassword && (
+              <p className="mt-2 text-[12px] text-ink-muted" data-testid="pw-hint">
+                اكتب كلمة السر الحالية الأول عشان زرار التأكيد يتفعّل.
+              </p>
+            )}
             <button
               type="button"
               disabled={pwBusy || !currentPassword}
@@ -232,71 +289,76 @@ export default function ProfileModal({
                   setPwBusy(false);
                 }
               }}
-              className="whitespace-nowrap rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+              className={`${SECONDARY} mt-3`}
             >
-              {pwBusy ? '...' : 'أرسل التأكيد'}
+              {pwBusy ? 'جاري الإرسال...' : 'أرسل التأكيد'}
             </button>
+            {pwNotice && (
+              <p className="mt-3 text-[13px] leading-relaxed text-primary-700">{pwNotice}</p>
+            )}
           </div>
-          {pwNotice && <p className="mt-2 rounded-xl bg-emerald-50 px-3 py-2 text-[11px] text-emerald-800">{pwNotice}</p>}
+
+
+          {showInstall && (
+            <>
+              <div className="my-6 h-px bg-sand-100" />
+              <div data-testid="install-card">
+                <div className="flex items-center gap-2">
+                  <Smartphone className="h-4 w-4 text-primary-600" />
+                  <h4 className={SECTION_TITLE}>ثبّت التطبيق</h4>
+                </div>
+                {install.canInstall ? (
+                  <>
+                    <p className={SECTION_TEXT}>
+                      خلي مَسار على شاشة موبايلك، يفتح على طول من غير متصفح وبدون نت.
+                    </p>
+                    <button
+                      type="button"
+                      data-testid="install-button"
+                      onClick={async () => {
+                        const result = await promptInstall();
+                        if (result === 'accepted') {
+                          setInstallNote('تم التثبيت، هتلاقي مَسار على شاشة موبايلك.');
+                          playSuccessSound?.();
+                        } else if (result === 'dismissed') {
+                          setInstallNote('ممكن تثبّته في أي وقت من هنا.');
+                        } else {
+                          setInstallNote('التثبيت مش متاح دلوقتي، جرّب من قائمة المتصفح.');
+                        }
+                      }}
+                      className={`${PRIMARY} mt-3`}
+                    >
+                      ثبّت التطبيق
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p className={SECTION_TEXT}>على الآيفون التثبيت بيتم من سفاري في خطوتين:</p>
+                    <ol className="mt-2 space-y-1.5 text-[13px] leading-relaxed text-ink">
+                      <li className="flex items-start gap-1.5">
+                        <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary-600 text-[10px] font-bold text-white">1</span>
+                        <span className="flex items-center gap-1">
+                          دوس زرار المشاركة
+                          <Share className="h-3.5 w-3.5 text-primary-700" />
+                          اللي تحت في سفاري.
+                        </span>
+                      </li>
+                      <li className="flex items-start gap-1.5">
+                        <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary-600 text-[10px] font-bold text-white">2</span>
+                        <span>اختار «إضافة إلى الشاشة الرئيسية».</span>
+                      </li>
+                    </ol>
+                  </>
+                )}
+                {installNote && <p className="mt-3 text-[13px] text-primary-700">{installNote}</p>}
+              </div>
+            </>
+          )}
+          </div>
+          {scrollable && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-card via-card/95 to-transparent" />
+          )}
         </div>
-
-        {showInstall && (
-          <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4" data-testid="install-card">
-            <div className="flex items-center gap-2">
-              <Smartphone className="h-4 w-4 text-emerald-700" />
-              <h4 className="text-sm font-bold text-slate-900">ثبّت التطبيق</h4>
-            </div>
-            {install.canInstall ? (
-              <>
-                <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
-                  خلي مَسار على شاشة موبايلك، يفتح على طول من غير متصفح وبدون نت.
-                </p>
-                <button
-                  type="button"
-                  data-testid="install-button"
-                  onClick={async () => {
-                    const result = await promptInstall();
-                    if (result === 'accepted') {
-                      setInstallNote('تم التثبيت، هتلاقي مَسار على شاشة موبايلك.');
-                      playSuccessSound?.();
-                    } else if (result === 'dismissed') {
-                      setInstallNote('ممكن تثبّته في أي وقت من هنا.');
-                    } else {
-                      setInstallNote('التثبيت مش متاح دلوقتي، جرّب من قائمة المتصفح.');
-                    }
-                  }}
-                  className="mt-3 w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white"
-                >
-                  ثبّت التطبيق
-                </button>
-              </>
-            ) : (
-              <>
-                <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
-                  على الآيفون التثبيت بيتم من سفاري في خطوتين:
-                </p>
-                <ol className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-slate-700">
-                  <li className="flex items-start gap-1.5">
-                    <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-[10px] font-bold text-white">1</span>
-                    <span className="flex items-center gap-1">
-                      دوس زرار المشاركة
-                      <Share className="h-3.5 w-3.5 text-emerald-700" />
-                      اللي تحت في سفاري.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-1.5">
-                    <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-[10px] font-bold text-white">2</span>
-                    <span>اختار «إضافة إلى الشاشة الرئيسية».</span>
-                  </li>
-                </ol>
-              </>
-            )}
-            {installNote && (
-              <p className="mt-2 rounded-xl bg-white/70 px-3 py-2 text-[11px] text-emerald-800">{installNote}</p>
-            )}
-          </div>
-        )}
-
       </div>
     </div>
   );

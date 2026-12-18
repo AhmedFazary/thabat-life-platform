@@ -29,7 +29,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function clickVisibleButton(page, label) {
   const clicked = await page.evaluate((text) => {
     const btn = [...document.querySelectorAll('button')].find(
-      (b) => b.textContent.includes(text) && b.getBoundingClientRect().height > 0
+      (b) => (b.textContent.includes(text) || b.getAttribute("aria-label")?.includes(text)) && b.getBoundingClientRect().height > 0
     );
     if (!btn) return false;
     btn.click();
@@ -40,7 +40,7 @@ async function clickVisibleButton(page, label) {
 
 async function waitForApp(page) {
   await page.waitForFunction(
-    () => [...document.querySelectorAll('button')].some((b) => b.textContent.includes('الملف') && b.getBoundingClientRect().height > 0),
+    () => [...document.querySelectorAll('button')].some((b) => b.getAttribute('aria-label') === 'الملف الشخصي' && b.getBoundingClientRect().height > 0),
     undefined,
     { timeout: 20000 }
   );
@@ -129,7 +129,7 @@ async function main() {
     check('web manifest is served as JSON', manifestRes.ok && manifest.name?.includes('مَسار'));
     check('manifest short name is مَسار', manifest.short_name === 'مَسار');
     check('manifest is standalone with start_url /', manifest.display === 'standalone' && manifest.start_url === '/');
-    check('manifest theme colour is emerald', manifest.theme_color?.toLowerCase() === '#059669');
+    check('manifest theme colour matches the sand background', manifest.theme_color?.toLowerCase() === '#f7f4ee', manifest.theme_color);
     const iconSizes = (manifest.icons || []).map((i) => `${i.sizes}:${i.purpose || 'any'}`);
     check(
       'manifest has 192, 512 and maskable 512 icons',
@@ -169,7 +169,7 @@ async function main() {
     });
     await sleep(200);
     await clickVisibleButton(page, 'الملف');
-    await page.waitForSelector('text=تغيير كلمة السر', { timeout: 10000 });
+    await page.waitForSelector('input[placeholder="كلمة السر الحالية"]', { timeout: 10000 });
     await sleep(300);
     const installButton = page.getByTestId('install-button');
     check('install button appears in the profile once the browser allows it', (await installButton.count()) > 0);
@@ -192,7 +192,7 @@ async function main() {
     await iosPage.goto(BASE, { waitUntil: 'domcontentloaded' });
     await waitForApp(iosPage);
     await clickVisibleButton(iosPage, 'الملف');
-    await iosPage.waitForSelector('text=تغيير كلمة السر', { timeout: 10000 });
+    await iosPage.waitForSelector('input[placeholder="كلمة السر الحالية"]', { timeout: 10000 });
     await sleep(300);
     check('iOS shows the two-step Safari instruction instead', (await iosPage.locator('text=إضافة إلى الشاشة الرئيسية').count()) > 0);
     await iosPage.screenshot({ path: `${SHOTS}/masar-pwa-ios-390.png`, fullPage: true });

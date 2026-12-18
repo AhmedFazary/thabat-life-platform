@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from 'recharts';
 import { TrendingUp, CheckCircle2, Circle, CalendarDays } from 'lucide-react';
 import { WEEK_DAYS } from '../constants/data';
+import { PointsDashboard } from './ActivityCards';
+import { dateFromKey } from '../lib/activity';
 
 const toKey = (d) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -25,27 +27,19 @@ const PERIODS = [
 ];
 
 export default function StatsTab({ ctx }) {
-  const { data, dailyTip, setActiveTab, statsPeriod, setStatsPeriod } = ctx;
+  const { todayKey, data, dailyTip, setActiveTab, statsPeriod, setStatsPeriod } = ctx;
   const [localPeriod, setLocalPeriod] = useState('week');
   // الفترة بقت مشتركة مع الرئيسية: الضغط على شريط الأسبوع بيفتح التاب على الأسبوعي
   const period = statsPeriod || localPeriod;
   const setPeriod = setStatsPeriod || setLocalPeriod;
 
   const habitsCount = (data.habits || []).length;
-  const today = useMemo(() => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    return d;
-  }, []);
+  const today = useMemo(() => { const d=dateFromKey(todayKey); d.setHours(0,0,0,0); return d; },[todayKey]);
 
-  // إحصائيات يوم واحد: الأسبوع الحالي من علامات العادة، والأيام اللي فاتت من سجل التقويم
   const dayStats = (d) => {
     const key = toKey(d);
-    const inThisWeek = startOfWeek(d).getTime() === startOfWeek(today).getTime();
     const log = data.calendarLogs?.[key];
-    const habitsDone = inThisWeek
-      ? (data.habits || []).filter((h) => h.week?.[dayIdOf(d)]).length
-      : (log?.completedHabitIds || []).length;
+    const habitsDone = (log?.completedHabitIds || []).length;
     const tasksDone = (data.workTasks || []).filter(
       (t) => t.status === 'done' && t.completedAt && toKey(new Date(t.completedAt)) === key
     ).length;
@@ -64,6 +58,7 @@ export default function StatsTab({ ctx }) {
   }, [data.calendarLogs, data.workTasks, today]);
 
   const statsFor = (d) => {
+    if (d > today) return { done: 0, expected: 0 };
     const key = toKey(d);
     if (key < firstActiveKey) return { done: 0, expected: 0 };
     return dayStats(d);
@@ -170,13 +165,14 @@ export default function StatsTab({ ctx }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-4 gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
+      <PointsDashboard data={data} todayKey={todayKey}/>
+      <div className="grid grid-cols-4 gap-1.5 rounded-2xl border border-line bg-card p-1.5 shadow-sm">
         {PERIODS.map((p) => (
           <button
             key={p.id}
             onClick={() => setPeriod(p.id)}
             className={`rounded-xl py-2 text-sm font-bold transition ${
-              period === p.id ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+              period === p.id ? 'bg-primary-600 text-white shadow-sm' : 'text-ink-muted hover:bg-sand-100'
             }`}
           >
             {p.label}
@@ -185,75 +181,75 @@ export default function StatsTab({ ctx }) {
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 shadow-sm">
-          <div className="flex items-center gap-2 text-xs font-bold text-emerald-800">
+        <div className="rounded-2xl border border-primary-200 bg-primary-50 p-5 shadow-sm">
+          <div className="flex items-center gap-2 text-xs font-bold text-primary-800">
             <TrendingUp className="h-4 w-4" />
             <span>نسبة الإنجاز — {periodLabel}</span>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-4xl font-extrabold text-emerald-700">{overall}%</span>
+            <span className="text-4xl font-extrabold text-primary-700">{overall}%</span>
           </div>
-          <p className="mt-1 text-[11px] text-emerald-900/80">
+          <p className="mt-1 text-[11px] text-primary-900/80">
             خلّصت {totals.done} من {totals.expected} بند محتاج تنفيذ
           </p>
-          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/70">
-            <div className="h-full rounded-full bg-emerald-600" style={{ width: `${overall}%` }} />
+          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-card/70">
+            <div className="h-full rounded-full bg-primary-600" style={{ width: `${overall}%` }} />
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <span className="text-sm text-slate-500">المهام</span>
+        <div className="rounded-2xl border border-line bg-card p-5 shadow-sm">
+          <span className="text-sm text-ink-muted">المهام</span>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-3xl font-bold text-slate-900">{tasksDone}</span>
-            <span className="text-xs text-slate-500">منجزة من {tasks.length}</span>
+            <span className="text-3xl font-bold text-ink">{tasksDone}</span>
+            <span className="text-xs text-ink-muted">منجزة من {tasks.length}</span>
           </div>
-          <p className="mt-2 text-[11px] text-slate-500">فاضل {tasksOpen} مهمة مفتوحة</p>
-          <button onClick={() => setActiveTab('work')} className="mt-3 text-xs font-semibold text-emerald-700 hover:underline">
+          <p className="mt-2 text-[11px] text-ink-muted">فاضل {tasksOpen} مهمة مفتوحة</p>
+          <button onClick={() => setActiveTab('work')} className="mt-3 text-xs font-semibold text-primary-700 hover:underline">
             روح للمهام ←
           </button>
         </div>
 
-        <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-5 shadow-sm">
-          <div className="flex items-center justify-between text-xs font-bold text-amber-800">
+        <div className="rounded-2xl border border-accent-200 bg-accent-50/70 p-5 shadow-sm">
+          <div className="flex items-center justify-between text-xs font-bold text-accent-700">
             <span>نصيحة اليوم</span>
             <span>يوم {dailyTip.dayOfYear} / 365</span>
           </div>
-          <p className="mt-2 text-xs font-medium leading-relaxed text-slate-800">{dailyTip.text}</p>
+          <p className="mt-2 text-xs font-medium leading-relaxed text-ink">{dailyTip.text}</p>
         </div>
       </div>
 
       {period === 'month' && (
-        <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 shadow-sm">
+        <div className="rounded-2xl border border-primary-200 bg-primary-50/70 p-4 shadow-sm">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-indigo-900">التراكمي من أول السنة لحد النهاردة</span>
-            <span className="text-xl font-extrabold text-indigo-700">{latestRun.cumPercent}%</span>
+            <span className="text-xs font-bold text-primary-800">التراكمي من أول السنة لحد النهاردة</span>
+            <span className="text-xl font-extrabold text-primary-700">{latestRun.cumPercent}%</span>
           </div>
-          <p className="mt-1 text-[11px] text-indigo-900/80">
+          <p className="mt-1 text-[11px] text-primary-800/80">
             {latestRun.runDone} بند منجز من {latestRun.runExpected} — كل شهر بيتراكم على اللي قبله
           </p>
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/70">
-            <div className="h-full rounded-full bg-indigo-600" style={{ width: `${latestRun.cumPercent}%` }} />
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-card/70">
+            <div className="h-full rounded-full bg-primary-600" style={{ width: `${latestRun.cumPercent}%` }} />
           </div>
         </div>
       )}
 
       {period !== 'day' && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900">
-            <CalendarDays className="h-4 w-4 text-emerald-600" />
+        <div className="rounded-2xl border border-line bg-card p-4 shadow-sm">
+          <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-ink">
+            <CalendarDays className="h-4 w-4 text-primary-600" />
             {period === 'year' ? 'الإنجاز شهر بشهر' : period === 'week' ? 'الإنجاز يوم بيوم' : 'الإنجاز يوم بيوم في الشهر'}
           </h3>
           <div className="h-48 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={rows}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="label" stroke="#64748b" fontSize={11} interval={period === 'month' ? 3 : 0} />
-                <YAxis stroke="#64748b" fontSize={11} domain={[0, 100]} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#E3DED3" />
+                <XAxis dataKey="label" stroke="#6B665A" fontSize={11} interval={period === 'month' ? 3 : 0} />
+                <YAxis stroke="#6B665A" fontSize={11} domain={[0, 100]} />
                 <Tooltip formatter={(v, name) => [`${v}%`, name]} />
                 {period === 'month' && <Legend wrapperStyle={{ fontSize: 11 }} />}
-                <Bar dataKey="percent" name="اليوم" fill="#10b981" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="percent" name="اليوم" fill="#4F6F52" radius={[6, 6, 0, 0]} />
                 {period === 'month' && (
-                  <Line type="monotone" dataKey="cumPercent" name="التراكمي" stroke="#4f46e5" strokeWidth={2.5} dot={false} />
+                  <Line type="monotone" dataKey="cumPercent" name="التراكمي" stroke="#8A6845" strokeWidth={2.5} dot={false} />
                 )}
               </ComposedChart>
             </ResponsiveContainer>
@@ -261,10 +257,10 @@ export default function StatsTab({ ctx }) {
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="overflow-x-auto rounded-2xl border border-line bg-card p-4 shadow-sm">
         <table className="w-full text-right">
           <thead>
-            <tr className="border-b border-slate-200 text-[11px] text-slate-500">
+            <tr className="border-b border-line text-[11px] text-ink-muted">
               <th className="pb-2 font-medium">{period === 'year' ? 'الشهر' : 'اليوم'}</th>
               <th className="pb-2 font-medium">تم</th>
               <th className="pb-2 font-medium">مطلوب</th>
@@ -272,23 +268,23 @@ export default function StatsTab({ ctx }) {
               {period === 'month' && <th className="pb-2 font-medium">التراكمي</th>}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 text-sm">
+          <tbody className="divide-y divide-line text-sm">
             {rows.map((r) => (
-              <tr key={r.key} className={r.isToday ? 'bg-emerald-50/60' : ''}>
-                <td className="py-2 font-medium text-slate-800">{r.label}</td>
-                <td className="py-2 text-emerald-700">
+              <tr key={r.key} className={r.isToday ? 'bg-primary-50/60' : ''}>
+                <td className="py-2 font-medium text-ink">{r.label}</td>
+                <td className="py-2 text-primary-700">
                   <span className="inline-flex items-center gap-1">
                     <CheckCircle2 className="h-3.5 w-3.5" /> {r.done}
                   </span>
                 </td>
-                <td className="py-2 text-slate-500">
+                <td className="py-2 text-ink-muted">
                   <span className="inline-flex items-center gap-1">
                     <Circle className="h-3.5 w-3.5" /> {r.expected}
                   </span>
                 </td>
-                <td className="py-2 font-bold text-slate-900">{r.expected ? `${r.percent}%` : '—'}</td>
+                <td className="py-2 font-bold text-ink">{r.expected ? `${r.percent}%` : '—'}</td>
                 {period === 'month' && (
-                  <td className="py-2 font-bold text-indigo-700">{r.runExpected ? `${r.cumPercent}%` : '—'}</td>
+                  <td className="py-2 font-bold text-primary-700">{r.runExpected ? `${r.cumPercent}%` : '—'}</td>
                 )}
               </tr>
             ))}

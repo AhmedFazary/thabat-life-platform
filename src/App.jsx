@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Download, Upload, LogOut, Volume2, VolumeX, Home, Repeat, Wallet, BarChart3, StickyNote, MoreHorizontal, X, ChevronLeft, ListChecks, Moon, Target, ShieldOff, CalendarDays, Brain } from 'lucide-react';
+import { Download, Upload, LogOut, Volume2, VolumeX, Home, Repeat, Wallet, BarChart3, StickyNote, Menu, MoreHorizontal, LayoutGrid, X, ChevronLeft, ListChecks, Moon, Target, ShieldOff, CalendarDays, Brain } from 'lucide-react';
 import {
   isFirebaseConfigured,
   logoutFirebase,
@@ -27,7 +27,12 @@ import {
 } from './constants/data';
 import AuthScreen from './components/AuthScreen';
 import ProfileModal from './components/ProfileModal';
+import SharedExpenseSheet from './components/SharedExpenseSheet';
+import { parseSharedMessage } from './lib/financeParse';
 import DashboardTab from './components/DashboardTab';
+import FlipClock from './components/FlipClock';
+import Avatar from './components/Avatar';
+import { activity, dateKey, keyForWeekDay, habitDoneOn, changeHabit, scoreTask, writeActivity, streak, freezeAvailable, shiftDay, habitRate } from './lib/activity';
 import FirstRunSetup from './components/FirstRunSetup';
 const HabitsTab = React.lazy(() => import('./components/HabitsTab'));
 const BadHabitsTab = React.lazy(() => import('./components/BadHabitsTab'));
@@ -74,7 +79,21 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const [nowTime, setNowTime] = useState(new Date());
   const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [sharedDraft, setSharedDraft] = useState(null);
 
+  // رسالة جاية من «المشاركة» في الموبايل (Web Share Target)
+  useEffect(() => {
+    const readShared = () => {
+      const params = new URLSearchParams(window.location.search);
+      const text = params.get('share') || params.get('text');
+      if (!text) return;
+      setSharedDraft(parseSharedMessage(text));
+      window.history.replaceState({}, '', window.location.pathname);
+    };
+    readShared();
+  }, []);
+
+  const todayKey = dateKey(nowTime);
   const todayDayId = getTodayDayId();
   const [selectedDay, setSelectedDay] = useState(todayDayId);
 
@@ -115,10 +134,14 @@ export default function App() {
   // مفتاح كتم صوت الإنجاز
   const [soundMuted, setSoundMutedState] = useState(() => getSoundMuted());
   const [moreOpen, setMoreOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [statsPeriod, setStatsPeriod] = useState('week');
 
   const lastSavedRef = useRef('');
   const authPhotoRef = useRef('');
+  const toolsRef = useRef(null);
+  const headerRef = useRef(null);
+  const importInputRef = useRef(null);
 
   // Work & Worship
   const [newTaskTitle, setNewTaskTitle] = useState('');
@@ -367,20 +390,23 @@ export default function App() {
     fetchLivePrayers(data.city || 'Cairo');
   }, [data.city]);
 
+  const timerDeadline = useRef(null);
   useEffect(() => {
     if (!timerRunning) return;
-    const interval = setInterval(() => {
-      setTimerSeconds((prev) => {
-        if (prev <= 1) {
-          setTimerRunning(false);
-          playSuccessSound();
-          showToast('خلصت جلسة التركيز بنجاح');
-          return customMinutes * 60;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
+    timerDeadline.current = Date.now() + timerSeconds * 1000;
+    const update = () => {
+      if (timerDeadline.current === null) return;
+      const seconds = Math.max(0, Math.ceil((timerDeadline.current - Date.now()) / 1000));
+      if (seconds) { setTimerSeconds(seconds); return; }
+      timerDeadline.current = null;
+      setTimerRunning(false);
+      setTimerSeconds(customMinutes * 60);
+      playSuccessSound();
+      showToast('خلصت جلسة التركيز بنجاح');
+    };
+    const interval = setInterval(update, 250);
+    document.addEventListener('visibilitychange', update);
+    return () => { clearInterval(interval); document.removeEventListener('visibilitychange', update); timerDeadline.current = null; };
   }, [timerRunning, customMinutes]);
 
   const handleLogout = async () => {
@@ -448,29 +474,31 @@ export default function App() {
     showToast('تمت إضافة العادة');
   };
 
-  const toggleHabitDay = (habitId, dayId) => {
-    const todayKey = getTodayDateKey();
-    setData((prev) => {
-      let becameDone = false;
-      const updatedHabits = prev.habits.map((h) => {
-        if (h.id !== habitId) return h;
-        const nextVal = !h.week[dayId];
-        if (nextVal) becameDone = true;
-        return { ...h, week: { ...h.week, [dayId]: nextVal }, streak: nextVal ? h.streak + 1 : Math.max(0, h.streak - 1) };
-      });
-      if (becameDone) playSuccessSound();
+  const toggleDatedHabit = (id, key) => {
+    const today = dateKey();
+    if (key > today) return;
+    if (!habitDoneOn(data, id, key)) playSuccessSound();
+    setData((prev) => changeHabit(prev, id, key, today));
+  };
+  const toggleHabitDay = (id, dayId) => toggleDatedHabit(id, keyForWeekDay(dateKey(), dayId));
 
-      let nextCalLogs = prev.calendarLogs || {};
-      if (dayId === todayDayId) {
-        const existingDay = nextCalLogs[todayKey] || { tasks: [], comment: '', completedHabitIds: [] };
-        const currentIds = new Set(existingDay.completedHabitIds || []);
-        if (becameDone) currentIds.add(habitId);
-        else currentIds.delete(habitId);
-        nextCalLogs = { ...nextCalLogs, [todayKey]: { ...existingDay, completedHabitIds: Array.from(currentIds) } };
-      }
-      return { ...prev, habits: updatedHabits, calendarLogs: nextCalLogs };
+  const updateDayMode = (mode, habitId) => {
+    const today = dateKey();
+    if (mode === 'light' && !data.habits.some((habit) => habit.id === habitId)) return;
+    if (mode === 'light' && !habitDoneOn(data, habitId, today)) playSuccessSound();
+    setData((prev) => {
+      const next = mode === 'light' && !habitDoneOn(prev, habitId, today) ? changeHabit(prev, habitId, today, today) : prev;
+      const priorLog = next.calendarLogs?.[today] || {};
+      const recorded = mode === 'open' ? next : {...next,calendarLogs:{...next.calendarLogs,[today]:{...priorLog,completedHabitIds:priorLog.completedHabitIds || [],habitTotal:priorLog.habitTotal ?? next.habits.length,trackedHabitIds:priorLog.trackedHabitIds ?? next.habits.map((habit)=>habit.id)}}};
+      return writeActivity(recorded, today, { mode });
     });
   };
+  const freezeYesterday = () => {
+    const today = dateKey();
+    setData((prev) => freezeAvailable(prev, today) ? writeActivity(prev, shiftDay(today, -1), { freeze: true }) : prev);
+  };
+
+  const undoFreeze = (key) => setData((prev) => activity(prev,key).freeze ? writeActivity(prev,key,{freeze:false}) : prev);
 
   const addSubHabit = (habitId) => {
     const text = (subHabitInputs[habitId] || '').trim();
@@ -658,17 +686,13 @@ export default function App() {
       const key = `${selectedMonth}-${String(dayNum).padStart(2, '0')}`;
       const log = data.calendarLogs?.[key] || { tasks: [], comment: '', completedHabitIds: [] };
       const tasks = Array.isArray(log.tasks) ? log.tasks : [];
-      let hDoneIds = log.completedHabitIds || [];
-      if (key === todayKey) {
-        const liveTodayIds = data.habits.filter((h) => h.week[todayDayId]).map((h) => h.id);
-        hDoneIds = Array.from(new Set([...hDoneIds, ...liveTodayIds]));
-      }
+      const hDoneIds = log.completedHabitIds || [];
       const totalItems = totalHabits + tasks.length;
       const doneItems = hDoneIds.length + tasks.filter((t) => t.done).length;
       const pct = totalItems ? Math.round((doneItems / totalItems) * 100) : 0;
       return { dayNum, key, pct, tasksCount: tasks.length, doneCount: doneItems, isToday: key === todayKey, comment: log.comment || '' };
     });
-  }, [selectedMonth, data.calendarLogs, data.habits, todayDayId]);
+  }, [selectedMonth, data.calendarLogs, data.habits, todayKey]);
 
   const monthlySummaryStats = useMemo(() => {
     const activeDays = monthDaysList.filter((d) => d.pct > 0 || d.tasksCount > 0 || (d.comment && d.comment.trim()));
@@ -681,35 +705,14 @@ export default function App() {
     return { activeDaysCount: activeDays.length, avgPct, totalDoneTasks, bestDay, commentsList };
   }, [monthDaysList]);
 
-  const activeDayLog = data.calendarLogs?.[selectedDateKey] || { tasks: [], comment: '', completedHabitIds: [] };
-  const activeDayHabitIds = useMemo(() => {
-    const base = activeDayLog.completedHabitIds || [];
-    if (selectedDateKey === getTodayDateKey()) {
-      const liveIds = data.habits.filter((h) => h.week[todayDayId]).map((h) => h.id);
-      return Array.from(new Set([...base, ...liveIds]));
-    }
-    return base;
-  }, [activeDayLog.completedHabitIds, selectedDateKey, data.habits, todayDayId]);
+  const activeDayLog = { tasks: [], comment: '', completedHabitIds: [], ...data.calendarLogs?.[selectedDateKey] };
+  const activeDayHabitIds = activeDayLog.completedHabitIds || [];
 
   const activeDayTotal = data.habits.length + (activeDayLog.tasks || []).length;
   const activeDayDone = activeDayHabitIds.length + (activeDayLog.tasks || []).filter((t) => t.done).length;
   const activeDayPercent = activeDayTotal ? Math.round((activeDayDone / activeDayTotal) * 100) : 0;
 
-  const toggleCalendarHabit = (habitId) => {
-    if (selectedDateKey === getTodayDateKey()) {
-      toggleHabitDay(habitId, todayDayId);
-      return;
-    }
-    setData((prev) => {
-      const cur = prev.calendarLogs?.[selectedDateKey] || { tasks: [], comment: '', completedHabitIds: [] };
-      const exists = (cur.completedHabitIds || []).includes(habitId);
-      if (!exists) playSuccessSound();
-      const nextIds = exists
-        ? (cur.completedHabitIds || []).filter((id) => id !== habitId)
-        : [...(cur.completedHabitIds || []), habitId];
-      return { ...prev, calendarLogs: { ...prev.calendarLogs, [selectedDateKey]: { ...cur, completedHabitIds: nextIds } } };
-    });
-  };
+  const toggleCalendarHabit = (habitId) => toggleDatedHabit(habitId, selectedDateKey);
 
   const addCalendarTask = (e) => {
     e.preventDefault();
@@ -728,16 +731,16 @@ export default function App() {
   };
 
   const toggleCalendarTask = (taskId) => {
-    playSuccessSound();
+    const today = dateKey();
+    if (selectedDateKey > today) return;
+    const log = data.calendarLogs?.[selectedDateKey];
+    if (log?.tasks?.some((t) => t.id === taskId && !t.done)) playSuccessSound();
     setData((prev) => {
-      const cur = prev.calendarLogs?.[selectedDateKey] || { tasks: [], comment: '', completedHabitIds: [] };
-      return {
-        ...prev,
-        calendarLogs: {
-          ...prev.calendarLogs,
-          [selectedDateKey]: { ...cur, tasks: (cur.tasks || []).map((t) => (t.id === taskId ? { ...t, done: !t.done } : t)) },
-        },
-      };
+      const cur = prev.calendarLogs?.[selectedDateKey];
+      const task = cur?.tasks?.find((t) => t.id === taskId);
+      if (!task) return prev;
+      const next = { ...prev, calendarLogs: { ...prev.calendarLogs, [selectedDateKey]: { ...cur, tasks: cur.tasks.map((t) => t.id === taskId ? { ...t, done: !t.done } : t) } } };
+      return task.done || selectedDateKey === today ? scoreTask(next, selectedDateKey, `cal:${taskId}`, !task.done) : next;
     });
   };
 
@@ -835,19 +838,17 @@ export default function App() {
 
   const cycleTaskStatus = (id) => {
     const order = { todo: 'in_progress', in_progress: 'done', done: 'todo' };
-    setData((prev) => ({
-      ...prev,
-      workTasks: (prev.workTasks || []).map((t) => {
-        if (t.id !== id) return t;
-        const nextStatus = order[t.status] || 'in_progress';
-        if (nextStatus === 'done') playSuccessSound();
-        return {
-          ...t,
-          status: nextStatus,
-          completedAt: nextStatus === 'done' ? new Date().toISOString() : null,
-        };
-      }),
-    }));
+    const doneAt = new Date();
+    if (data.workTasks?.find((t) => t.id === id)?.status === 'in_progress') playSuccessSound();
+    setData((prev) => {
+      const task = prev.workTasks?.find((t) => t.id === id);
+      if (!task) return prev;
+      const status = order[task.status] || 'in_progress';
+      const next = { ...prev, workTasks: prev.workTasks.map((t) => t.id === id ? { ...t, status, completedAt: status === 'done' ? doneAt.toISOString() : null } : t) };
+      if (status === 'done') return scoreTask(next, dateKey(doneAt), `work:${id}`, true);
+      if (task.status === 'done' && task.completedAt) return scoreTask(next, dateKey(new Date(task.completedAt)), `work:${id}`, false);
+      return next;
+    });
   };
 
   const deleteWorkTask = (id) => {
@@ -858,7 +859,7 @@ export default function App() {
   };
 
   const setTimerPreset = (mins) => {
-    const val = Math.max(1, Math.min(180, Number(mins) || 25));
+    const val = Math.max(1, Math.min(180, Math.round(Number(mins)) || 25));
     setCustomMinutes(val);
     setTimerSeconds(val * 60);
     setTimerRunning(false);
@@ -884,11 +885,11 @@ export default function App() {
 
   const financePieData = useMemo(() => {
     const items = [
-      { name: 'المصاريف', value: financeSummary.expenses, color: '#f43f5e' },
-      { name: 'الادخار', value: financeSummary.saving, color: '#f59e0b' },
-      { name: 'المتبقي', value: Math.max(0, financeSummary.balance), color: '#10b981' },
+      { name: 'المصاريف', value: financeSummary.expenses, color: '#A64B3A' },
+      { name: 'الادخار', value: financeSummary.saving, color: '#B08968' },
+      { name: 'المتبقي', value: Math.max(0, financeSummary.balance), color: '#6E8E71' },
     ].filter((x) => x.value > 0);
-    return items.length ? items : [{ name: 'لا توجد بيانات', value: 1, color: '#cbd5e1' }];
+    return items.length ? items : [{ name: 'لا توجد بيانات', value: 1, color: '#D9D0BE' }];
   }, [financeSummary]);
 
   const addTransactionToMonth = (title, amount, type, source = 'يدوي', method = 'cash') => {
@@ -1043,11 +1044,11 @@ export default function App() {
       setData((prev) => {
         const bp = prev.brainProgress || { math: {}, memory: {}, riddle: {} };
         const cur = bp.memory?.[memoryLevel] || 0;
-        return {
+        return writeActivity({
           ...prev,
           brainScore: (prev.brainScore || 0) + pts,
           brainProgress: { ...bp, memory: { ...(bp.memory || {}), [memoryLevel]: Math.min(100, cur + 1) } },
-        };
+        }, dateKey(), { memory: true });
       });
       setTimeout(() => startMemoryRound(memoryLevel), 900);
     } else {
@@ -1077,11 +1078,11 @@ export default function App() {
       setData((prev) => {
         const bp = prev.brainProgress || { math: {}, memory: {}, riddle: {} };
         const cur = bp.riddle?.[riddleLevel] || 0;
-        return {
+        return writeActivity({
           ...prev,
           brainScore: (prev.brainScore || 0) + pts,
           brainProgress: { ...bp, riddle: { ...(bp.riddle || {}), [riddleLevel]: Math.min(100, cur + 1) } },
-        };
+        }, dateKey(), { riddle: true });
       });
       setTimeout(() => {
         setRiddleIdx((i) => i + 1);
@@ -1123,28 +1124,21 @@ export default function App() {
     reader.readAsText(file);
   };
 
-  // Computed stats (exact names used by DashboardTab & Recharts)
-  const todayHabitsDone = useMemo(() => data.habits.filter((h) => h.week[selectedDay]).length, [data.habits, selectedDay]);
-  const habitsPercent = useMemo(() => (data.habits.length ? Math.round((todayHabitsDone / data.habits.length) * 100) : 0), [todayHabitsDone, data.habits.length]);
-  const prayersDoneCount = useMemo(() => Object.values(data.prayers).filter(Boolean).length, [data.prayers]);
-  const prayersPercent = useMemo(() => Math.round((prayersDoneCount / 5) * 100), [prayersDoneCount]);
-
-  const weeklyChartData = useMemo(() => {
-    return WEEK_DAYS.map((d) => {
-      const done = data.habits.filter((h) => h.week[d.id]).length;
-      const pct = data.habits.length ? Math.round((done / data.habits.length) * 100) : 0;
-      return { name: d.label, نسبة_الإنجاز: pct };
-    });
-  }, [data.habits]);
-
-  const gregorianStr = nowTime.toLocaleDateString('ar-EG', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+  // النتائج المؤرخة مصدر العلامات، مش عداد الأيام القديم ولا مربعات الأسبوع المتكررة.
+  const todayHabitsDone = data.habits.filter((h) => habitDoneOn(data, h.id, todayKey)).length;
+  const habitsPercent = data.habits.length ? Math.round(100 * todayHabitsDone / data.habits.length) : 0;
+  const prayersDoneCount = Object.values(data.prayers).filter(Boolean).length;
+  const prayersPercent = Math.round((prayersDoneCount / 5) * 100);
+  const weeklyChartData = useMemo(() => WEEK_DAYS.map((d) => ({ name: d.label, نسبة_الإنجاز: habitRate(data, keyForWeekDay(todayKey, d.id)) })), [todayKey, data.calendarLogs]);
+  const gregorianStr = `${todayKey.slice(8,10)}/${todayKey.slice(5,7)}/${todayKey.slice(0,4)}`;
+  const weekday = nowTime.toLocaleDateString('ar-EG', {weekday:'long'});
   let hijriStr = '';
   try {
-    hijriStr = new Intl.DateTimeFormat('ar-SA-u-ca-islamic', { day: 'numeric', month: 'long', year: 'numeric' }).format(nowTime);
-  } catch {
-    hijriStr = '';
-  }
-  const timeStr = nowTime.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    hijriStr = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-nu-latn', {day:'numeric', month:'long', year:'numeric'}).format(nowTime);
+  } catch { /* no fallback calendar label if browser does not support it */ }
+  const timeStr = nowTime.toLocaleTimeString('ar-EG-u-nu-latn', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+  const habitStreaks = useMemo(() => Object.fromEntries(data.habits.map(({id}) => [id, streak(data, todayKey, id)])), [data.habits, data.calendarLogs, data.activityDays, todayKey]);
+  const overallStreak = useMemo(() => streak(data, todayKey), [data.calendarLogs, data.activityDays, todayKey]);
 
   // ── الكتابة السريعة: بتصنّف النص وتحفظه في مكانه الصح ──
   const addQuickItem = (type, text, amount) => {
@@ -1290,18 +1284,122 @@ export default function App() {
     { id: 'notes', label: 'ملاحظاتي', Icon: StickyNote },
   ];
   const moreNav = [
-    { id: 'work', label: 'العمل والتركيز', desc: 'مهام المشاريع ومؤقت 25 دقيقة', Icon: ListChecks, tone: 'bg-sky-50 text-sky-700' },
-    { id: 'prayers', label: 'الصلوات والعبادات', desc: 'مواقيت الصلاة والورد اليومي', Icon: Moon, tone: 'bg-emerald-50 text-emerald-700' },
-    { id: 'goals', label: 'الأهداف والتقسيم', desc: 'أهداف يومية وأسبوعية وشهرية', Icon: Target, tone: 'bg-indigo-50 text-indigo-700' },
-    { id: 'badHabits', label: 'عادات أبطلها', desc: 'أيام النظافة وخطوات التخلص', Icon: ShieldOff, tone: 'bg-rose-50 text-rose-700' },
-    { id: 'calendar', label: 'جدول الشهر', desc: 'يوم بيوم وملخص الشهر', Icon: CalendarDays, tone: 'bg-amber-50 text-amber-700' },
-    { id: 'brain', label: 'تنشيط الذاكرة', desc: 'حساب وذاكرة وألغاز بنقاط', Icon: Brain, tone: 'bg-violet-50 text-violet-700' },
+    { id: 'work', label: 'العمل والتركيز', desc: 'مهام المشاريع ومؤقت 25 دقيقة', Icon: ListChecks, tone: 'bg-primary-50 text-primary-700' },
+    { id: 'prayers', label: 'الصلوات والعبادات', desc: 'مواقيت الصلاة والورد اليومي', Icon: Moon, tone: 'bg-primary-50 text-primary-700' },
+    { id: 'goals', label: 'الأهداف والتقسيم', desc: 'أهداف يومية وأسبوعية وشهرية', Icon: Target, tone: 'bg-primary-50 text-primary-700' },
+    { id: 'badHabits', label: 'عادات أبطلها', desc: 'أيام النظافة وخطوات التخلص', Icon: ShieldOff, tone: 'bg-danger-50 text-danger-700' },
+    { id: 'calendar', label: 'جدول الشهر', desc: 'يوم بيوم وملخص الشهر', Icon: CalendarDays, tone: 'bg-accent-50 text-accent-700' },
+    { id: 'brain', label: 'تنشيط الذاكرة', desc: 'حساب وذاكرة وألغاز بنقاط', Icon: Brain, tone: 'bg-primary-50 text-primary-700' },
   ];
   const navItems = [...primaryNav.map(({ id, label }) => ({ id, label })), ...moreNav];
 
+  const toggleSound = () => {
+    const next = !soundMuted;
+    setSoundMuted(next);
+    setSoundMutedState(next);
+    if (!next) playSuccessSound();
+  };
+
+  // قائمة الأدوات بتقفل بالضغط برّه أو بـ Escape أو باختيار بند
+  useEffect(() => {
+    if (!toolsOpen) return undefined;
+    const onDown = (e) => {
+      if (toolsRef.current && !toolsRef.current.contains(e.target)) setToolsOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setToolsOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [toolsOpen]);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const down = (e) => { if (headerRef.current && !headerRef.current.contains(e.target)) setMoreOpen(false); };
+    const key = (e) => { if (e.key === 'Escape') setMoreOpen(false); };
+    document.addEventListener('pointerdown', down);
+    document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', key); };
+  }, [moreOpen]);
+
+  const toolActions = (mobile) => <>
+          <button
+            type="button"
+            role={mobile ? undefined : "menuitem"}
+            onClick={() => { setToolsOpen(false); setMoreOpen(false); exportBackup(); }}
+            className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-right text-[13px] font-medium text-ink transition hover:bg-sand-100"
+          >
+            <Download className="h-3.5 w-3.5 text-ink-muted" />
+            تصدير نسخة
+          </button>
+          <button
+            type="button"
+            role={mobile ? undefined : "menuitem"}
+            onClick={() => { setToolsOpen(false); setMoreOpen(false); importInputRef.current?.click(); }}
+            className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-right text-[13px] font-medium text-ink transition hover:bg-sand-100"
+          >
+            <Upload className="h-3.5 w-3.5 text-ink-muted" />
+            استيراد نسخة
+          </button>
+          <button
+            type="button"
+            role={mobile ? undefined : "menuitem"}
+            onClick={() => { setToolsOpen(false); setMoreOpen(false); toggleSound(); }}
+            className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-right text-[13px] font-medium text-ink transition hover:bg-sand-100"
+          >
+            {soundMuted ? <VolumeX className="h-3.5 w-3.5 text-ink-muted" /> : <Volume2 className="h-3.5 w-3.5 text-ink-muted" />}
+            الصوت
+            <span className="mr-auto text-[11px] font-bold text-ink-muted">{soundMuted ? 'مقفول' : 'مفتوح'}</span>
+          </button>
+          <div className="my-1 h-px bg-line" />
+          <button
+            type="button"
+            role={mobile ? undefined : "menuitem"}
+            onClick={() => { setToolsOpen(false); setMoreOpen(false); handleLogout(); }}
+            className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-right text-[13px] font-bold text-danger-600 transition hover:bg-danger-50"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            خروج
+          </button>
+  </>;
+
+  const toolsMenu = (
+    <div className="relative" ref={toolsRef}>
+      <button
+        type="button"
+        onClick={() => { setToolsOpen((v) => !v); setMoreOpen(false); }}
+        aria-label="أدوات"
+        aria-haspopup="menu"
+        aria-expanded={toolsOpen}
+        title="الأدوات"
+        className="hit flex items-center justify-center rounded-lg border border-line bg-sand-50 p-1.5 text-ink transition hover:bg-sand-100"
+      >
+        <MoreHorizontal className="h-4 w-4" />
+      </button>
+      {toolsOpen && (
+        <div
+          role="menu"
+          data-testid="tools-menu"
+          className="absolute left-0 top-full z-50 mt-2 w-52 rounded-2xl border border-line bg-card p-1.5 shadow-xl"
+        >
+          <div className="px-2 pb-1 pt-1 text-[11px] font-bold text-ink-muted">الأدوات</div>
+          {toolActions(false)}
+        </div>
+      )}
+    </div>
+  );
+
+  const importInput = (
+    <input ref={importInputRef} type="file" accept=".json" onChange={handleImport} className="hidden" />
+  );
+
   if (!authReady) {
     return (
-      <div dir="rtl" className="min-h-screen bg-slate-50 flex items-center justify-center text-sm font-bold text-slate-600">
+      <div dir="rtl" className="min-h-screen bg-sand-50 flex items-center justify-center text-sm font-bold text-ink-muted">
         جاري التحقق من الجلسة...
       </div>
     );
@@ -1313,16 +1411,16 @@ export default function App() {
 
   if (loadError) {
     return (
-      <div dir="rtl" className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="w-full max-w-md rounded-3xl border border-rose-200 bg-white p-7 text-center shadow-xl space-y-4">
-          <h2 className="text-lg font-bold text-rose-700">تعذر تحميل بياناتك</h2>
-          <p className="text-xs text-slate-600">{loadError}</p>
-          <p className="text-[11px] text-slate-500">لم يتم حفظ أي بيانات فارغة فوق بياناتك الأصلية.</p>
+      <div dir="rtl" className="min-h-screen bg-sand-50 flex items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-3xl border border-danger-200 bg-card p-7 text-center shadow-xl space-y-4">
+          <h2 className="text-lg font-bold text-danger-700">تعذر تحميل بياناتك</h2>
+          <p className="text-xs text-ink-muted">{loadError}</p>
+          <p className="text-[11px] text-ink-muted">لم يتم حفظ أي بيانات فارغة فوق بياناتك الأصلية.</p>
           <div className="flex justify-center gap-2">
-            <button onClick={() => fetchUserDataWithRetry(session.uid)} className="rounded-xl bg-emerald-600 px-5 py-2 text-sm font-bold text-white">
+            <button onClick={() => fetchUserDataWithRetry(session.uid)} className="rounded-xl bg-primary-600 px-5 py-2 text-sm font-bold text-white">
               إعادة المحاولة
             </button>
-            <button onClick={handleLogout} className="rounded-xl border border-slate-200 px-4 py-2 text-sm text-slate-600">
+            <button onClick={handleLogout} className="rounded-xl border border-line px-4 py-2 text-sm text-ink-muted">
               خروج
             </button>
           </div>
@@ -1333,7 +1431,7 @@ export default function App() {
 
   const ctx = {
     session, data, setData, setActiveTab, showToast, playSuccessSound, openProfileModal: () => setProfileModalOpen(true),
-    statsPeriod, setStatsPeriod,
+    statsPeriod, setStatsPeriod, todayKey, habitStreaks, overallStreak, updateDayMode, freezeYesterday, undoFreeze, dataLoaded,
     dataLoading: !dataLoaded && showSkeleton, hasCachedData: cachePainted,
     selectedDay, setSelectedDay, todayHabitsDone, habitsPercent, prayersDoneCount, prayersPercent,
     dailyTip, weeklyChartData, todayDayId,
@@ -1372,12 +1470,45 @@ export default function App() {
   };
 
   return (
-    <div dir="rtl" className="min-h-screen bg-slate-50 text-slate-900 font-sans">
+    <div dir="rtl" className="min-h-screen bg-sand-50 text-ink font-sans">
       {toast && (
-        <div className="fixed bottom-5 left-5 z-50 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-medium text-white shadow-xl">
+        <div className="fixed bottom-5 left-5 z-50 rounded-xl bg-primary-600 px-4 py-3 text-sm font-medium text-white shadow-xl">
           {toast}
         </div>
       )}
+
+      <SharedExpenseSheet
+        open={Boolean(sharedDraft)}
+        initial={sharedDraft}
+        showToast={showToast}
+        onClose={() => setSharedDraft(null)}
+        onSave={(tx) => {
+          setData((prev) => {
+            const month = tx.date ? tx.date.slice(0, 7) : selectedMonth;
+            const entry = {
+              id: 'tx_' + Date.now(),
+              title: tx.title,
+              amount: Number(tx.amount),
+              type: tx.type,
+              method: tx.method,
+              category: tx.category,
+              currency: tx.currency,
+              date: tx.date,
+              source: 'رسالة',
+            };
+            return {
+              ...prev,
+              transactionsByMonth: {
+                ...(prev.transactionsByMonth || {}),
+                [month]: [entry, ...((prev.transactionsByMonth || {})[month] || [])],
+              },
+            };
+          });
+          setSharedDraft(null);
+          showToast('اتسجلت الحركة من الرسالة');
+          playSuccessSound();
+        }}
+      />
 
       <ProfileModal
         open={profileModalOpen}
@@ -1390,85 +1521,59 @@ export default function App() {
         showToast={showToast}
       />
 
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div>
-            <h1 className="text-base sm:text-lg font-bold text-slate-900">مَسار — منصة حياتي</h1>
-            <p className="text-xs text-slate-500">
-              {gregorianStr} {hijriStr ? `• ${hijriStr}` : ''} • <span className="font-mono font-bold text-emerald-600">{timeStr}</span>
-            </p>
+      <header ref={headerRef} className="sticky top-0 z-30 border-b border-line bg-card/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-3 sm:gap-3 sm:px-6">
+          <div className="masar-brand min-w-0 sm:shrink-0">
+            <h1 className="flex items-baseline gap-1.5 text-base font-extrabold text-ink sm:text-lg">
+              <span>مَسار</span><button type="button" onClick={() => setProfileModalOpen(true)} aria-label="الملف الشخصي" className="max-w-[5rem] truncate text-xs font-semibold text-ink-muted">{session.name?.trim().split(/\s+/)[0]}</button>
+            </h1>
+            <p className="masar-header-dates text-[10px] leading-tight text-ink-muted"><bdi dir="ltr">{gregorianStr}</bdi>{hijriStr && <> <span className="masar-date-separator" aria-hidden="true">·</span> <span className="masar-hijri">{hijriStr}</span></>}</p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => {
-                const next = !soundMuted;
-                setSoundMuted(next);
-                setSoundMutedState(next);
-                if (!next) playSuccessSound();
-              }}
-              aria-label={soundMuted ? 'تشغيل صوت الإنجاز' : 'كتم صوت الإنجاز'}
-              title={soundMuted ? 'الصوت مقفول' : 'الصوت مفتوح'}
-              className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
-            >
-              {soundMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
-            </button>
-            <button onClick={exportBackup} className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100">
-              <Download className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">تصدير</span>
-            </button>
-            <label className="flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100">
-              <Upload className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">استيراد</span>
-              <input type="file" accept=".json" onChange={handleImport} className="hidden" />
-            </label>
-            <button
-              onClick={() => setMoreOpen((v) => !v)}
-              aria-label="المزيد"
-              className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 sm:hidden"
-            >
-              <MoreHorizontal className="h-3.5 w-3.5" />
-              <span>المزيد</span>
-            </button>
-            <button onClick={handleLogout} className="flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-100">
-              <LogOut className="h-3.5 w-3.5" />
-              <span>خروج</span>
-            </button>
-          </div>
-        </div>
+          <div className="shrink-0 sm:order-3"><FlipClock now={nowTime} gregorian={gregorianStr} hijri={hijriStr} weekday={weekday} beforeOpen={()=>{setMoreOpen(false);setToolsOpen(false);}}/></div>
+          <button type="button" onClick={() => { setMoreOpen((v) => !v); setToolsOpen(false); }} aria-label="الأقسام والأدوات" aria-controls={moreOpen ? "masar-sections" : undefined} aria-expanded={moreOpen} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line bg-sand-50 text-ink sm:hidden">
+            {moreOpen ? <X size={18}/> : <Menu size={20}/>}
+          </button>
 
-        <nav className="mx-auto hidden max-w-7xl items-center gap-1.5 overflow-x-auto px-4 pb-3 sm:flex sm:px-6">
-          {primaryNav.map((item) => (
+          {/* الديسكتوب: شريط واحد — الاسم يمين، التابات في النص، الأدوات شمال */}
+          <nav className="hidden min-w-0 flex-1 items-center justify-center gap-1.5 overflow-x-auto sm:flex">
+            {primaryNav.map((item) => (
+              <button
+                key={item.id}
+                onClick={() => { setActiveTab(item.id); setMoreOpen(false); }}
+                className={`shrink-0 whitespace-nowrap rounded-xl px-2.5 py-2 text-[11px] font-medium transition md:text-xs lg:px-3.5 lg:text-sm ${
+                  activeTab === item.id ? 'bg-primary-600 text-white shadow-sm' : 'bg-sand-100 text-ink-muted hover:bg-sand-200 hover:text-ink'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
             <button
-              key={item.id}
-              onClick={() => { setActiveTab(item.id); setMoreOpen(false); }}
-              className={`shrink-0 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-medium transition sm:text-sm ${
-                activeTab === item.id ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              onClick={() => { setMoreOpen((v) => !v); setToolsOpen(false); }}
+              aria-expanded={moreOpen}
+              className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2.5 py-2 text-[11px] font-medium transition md:text-xs lg:px-3.5 lg:text-sm ${
+                moreNav.some((m) => m.id === activeTab)
+                  ? 'bg-primary-600 text-white'
+                  : 'bg-sand-100 text-ink-muted hover:bg-sand-200 hover:text-ink'
               }`}
             >
-              {item.label}
+              الأقسام
+              {moreOpen ? <X className="h-3.5 w-3.5" /> : <LayoutGrid className="h-3.5 w-3.5" />}
             </button>
-          ))}
-          <button
-            onClick={() => setMoreOpen((v) => !v)}
-            aria-expanded={moreOpen}
-            className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-medium transition sm:text-sm ${
-              moreNav.some((m) => m.id === activeTab)
-                ? 'bg-slate-900 text-white'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            المزيد
-            {moreOpen ? <X className="h-3.5 w-3.5" /> : <MoreHorizontal className="h-3.5 w-3.5" />}
-          </button>
-        </nav>
+          </nav>
+
+          <div className="hidden shrink-0 sm:order-4 sm:block">{toolsMenu}</div>
+        </div>
+
+        {importInput}
 
         {moreOpen && (
-          <div className="mx-auto max-w-7xl px-4 pb-4 sm:px-6">
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-2.5">
+          <div id="masar-sections" className="mx-auto max-w-7xl overflow-y-auto px-4 pb-4 sm:px-6" style={{maxHeight:"calc(100dvh - 10rem)"}}>
+            <div className="rounded-2xl border border-line bg-sand-50 p-2.5">
+              <button type="button" onClick={() => {setMoreOpen(false); setProfileModalOpen(true);}} aria-label="افتح الملف الشخصي" className="mb-2 flex w-full items-center gap-2 rounded-xl border border-line bg-card p-2 text-right sm:hidden"><Avatar src={data.profile?.avatar || session?.photo || ''} name={session.name} size={34}/><span className="text-xs font-bold text-ink">الملف الشخصي</span></button>
               <div className="mb-2 flex items-center justify-between px-1">
-                <span className="text-xs font-bold text-slate-700">كل الأقسام</span>
-                <button onClick={() => setMoreOpen(false)} aria-label="اقفل" className="rounded-lg p-1 text-slate-400 hover:bg-slate-200">
+                <span className="text-xs font-bold text-ink">كل الأقسام</span>
+                <button onClick={() => setMoreOpen(false)} aria-label="اقفل" className="hit rounded-lg text-ink-muted hover:bg-sand-200">
                   <X className="h-3.5 w-3.5" />
                 </button>
               </div>
@@ -1478,19 +1583,20 @@ export default function App() {
                     key={id}
                     onClick={() => { setActiveTab(id); setMoreOpen(false); }}
                     className={`flex items-start gap-2.5 rounded-xl border p-3 text-right transition active:scale-[0.99] ${
-                      activeTab === id ? 'border-emerald-500 bg-white shadow-sm' : 'border-slate-200 bg-white hover:border-emerald-300'
+                      activeTab === id ? 'border-primary-500 bg-card shadow-sm' : 'border-line bg-card hover:border-primary-300'
                     }`}
                   >
                     <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tone}`}>
                       <Icon className="h-4 w-4" />
                     </span>
                     <span className="min-w-0">
-                      <span className="block truncate text-xs font-bold text-slate-900">{label}</span>
-                      <span className="mt-0.5 block text-[10px] leading-snug text-slate-500">{desc}</span>
+                      <span className="block truncate text-xs font-bold text-ink">{label}</span>
+                      <span className="mt-0.5 block text-[10px] leading-snug text-ink-muted">{desc}</span>
                     </span>
                   </button>
                 ))}
               </div>
+              <div className="mt-2 border-t border-line pt-2 sm:hidden"><div className="px-2 text-xs font-bold text-ink-muted">الأدوات</div>{toolActions(true)}</div>
             </div>
           </div>
         )}
@@ -1499,7 +1605,7 @@ export default function App() {
       <main className="mx-auto max-w-7xl px-3 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 sm:pb-6 sm:pt-6">
         <React.Suspense
           fallback={
-            <div className="py-16 text-center text-sm font-bold text-emerald-700">جاري التحميل...</div>
+            <div className="py-16 text-center text-sm font-bold text-primary-700">جاري التحميل...</div>
           }
         >
         {activeTab === 'dashboard' && <DashboardTab ctx={ctx} />}
@@ -1517,20 +1623,21 @@ export default function App() {
       </main>
 
       {/* شريط التابات السفلي — ظاهر دايمًا على الموبايل */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:hidden">
         <div className="mx-auto flex max-w-md items-stretch justify-between px-1">
           {primaryNav.map(({ id, label, Icon }) => (
             <button
               key={id}
-              onClick={() => setActiveTab(id)}
+              onClick={() => {setActiveTab(id);setMoreOpen(false);}}
               className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] font-bold transition ${
-                activeTab === id ? 'text-emerald-700' : 'text-slate-500'
+                activeTab === id ? 'text-primary-700' : 'text-ink-muted'
               }`}
             >
-              <Icon className={`h-5 w-5 ${activeTab === id ? 'text-emerald-600' : 'text-slate-400'}`} />
+              <Icon className={`h-5 w-5 ${activeTab === id ? 'text-primary-600' : 'text-ink-muted'}`} />
               {label}
             </button>
           ))}
+
         </div>
       </nav>
 

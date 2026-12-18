@@ -39,56 +39,56 @@ export default function BadHabitsTab({ ctx }) {
 
   return (
           <div className="space-y-6">
-            <form onSubmit={addBadHabit} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
-              <h3 className="font-bold text-rose-600">العادات السيئة اللي عاوز تبطلها</h3>
+            <form onSubmit={addBadHabit} className="rounded-2xl border border-line bg-card p-5 shadow-sm space-y-4">
+              <h3 className="font-bold text-danger-600">العادات السيئة اللي عاوز تبطلها</h3>
               <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
-                <input type="text" value={newBadHabitTitle} onChange={(e) => setNewBadHabitTitle(e.target.value)} placeholder="اسم العادة السيئة..." className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm md:col-span-2" />
-                <input type="text" value={newBadHabitSince} onChange={(e) => setNewBadHabitSince(e.target.value)} placeholder="بقالك فيها قد إيه؟ (مثلاً: سنتين)" className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm" />
-                <button type="submit" className="w-full whitespace-nowrap rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-rose-500">إضافة</button>
+                <input type="text" value={newBadHabitTitle} onChange={(e) => setNewBadHabitTitle(e.target.value)} placeholder="اسم العادة السيئة..." className="rounded-xl border border-line-strong px-4 py-2.5 text-sm md:col-span-2" />
+                <input type="text" value={newBadHabitSince} onChange={(e) => setNewBadHabitSince(e.target.value)} placeholder="بقالك فيها قد إيه؟ (مثلاً: سنتين)" className="rounded-xl border border-line-strong px-4 py-2.5 text-sm" />
+                <button type="submit" className="w-full whitespace-nowrap rounded-xl bg-danger-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-danger-500">إضافة</button>
               </div>
-              <input type="text" value={newBadHabitNote} onChange={(e) => setNewBadHabitNote(e.target.value)} placeholder="تعليق أو سبب التغيير (اختياري)..." className="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm" />
+              <input type="text" value={newBadHabitNote} onChange={(e) => setNewBadHabitNote(e.target.value)} placeholder="تعليق أو سبب التغيير (اختياري)..." className="w-full rounded-xl border border-line-strong px-4 py-2.5 text-sm" />
             </form>
 
             {(data.badHabits || []).length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+              <div className="rounded-2xl border border-dashed border-line-strong bg-card p-8 text-center text-sm text-ink-muted">
                 أضف العادة السيئة واكتب بقالك فيها قد إيه، وبعدها ضيف خططك بنفسك للتخلص منها.
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 {(data.badHabits || []).map((bh) => (
-                  <div key={bh.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+                  <div key={bh.id} className="rounded-2xl border border-line bg-card p-5 shadow-sm space-y-4">
                     <div className="flex items-start justify-between">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <h4 className="text-lg font-bold">{bh.title}</h4>
-                          <span className="rounded-lg bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-600">بقالك فيها: {bh.since || 'من فترة'}</span>
+                          <span className="rounded-lg bg-danger-50 px-2.5 py-0.5 text-xs font-semibold text-danger-600">بقالك فيها: {bh.since || 'من فترة'}</span>
                         </div>
-                        <p className="mt-1 text-xs text-slate-500">أيام البعد عنها: <strong className="text-emerald-600">{bh.cleanDays} يوم</strong></p>
+                        <p className="mt-1 text-xs text-ink-muted">أيام البعد عنها: <strong className="text-primary-600">{bh.cleanDays} يوم</strong></p>
                       </div>
-                      <button onClick={() => deleteBadHabit(bh.id)} className="text-slate-400 hover:text-rose-500"><Trash2 className="h-4 w-4" /></button>
+                      <button onClick={() => deleteBadHabit(bh.id)} className="text-ink-muted hover:text-danger-600"><Trash2 className="h-4 w-4" /></button>
                     </div>
 
                     <div className="flex gap-2">
-                      <button onClick={() => incrementCleanDay(bh.id)} className="flex-1 rounded-xl bg-emerald-600 py-2 text-xs font-bold text-white hover:bg-emerald-500">عدّيت النهارده بنجاح</button>
-                      <button onClick={() => resetBadHabit(bh.id)} className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600">تصفير</button>
+                      <button onClick={() => incrementCleanDay(bh.id)} className="flex-1 rounded-xl bg-primary-600 py-2 text-xs font-bold text-white hover:bg-primary-500">عدّيت النهارده بنجاح</button>
+                      <button onClick={() => resetBadHabit(bh.id)} className="rounded-xl border border-line px-3 py-2 text-xs text-ink-muted">تصفير</button>
                     </div>
 
                     {/* User's own quitting steps/plans */}
-                    <div className="space-y-2 border-t border-slate-100 pt-3">
-                      <div className="text-xs font-bold text-slate-700">خطتك للتخلص منها:</div>
+                    <div className="space-y-2 border-t border-line pt-3">
+                      <div className="text-xs font-bold text-ink">خطتك للتخلص منها:</div>
                       {(bh.steps || []).map((s) => (
-                        <button key={s.id} onClick={() => toggleBadHabitStep(bh.id, s.id)} className={`flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-right text-xs ${s.done ? 'border-emerald-200 bg-emerald-50 line-through text-slate-500' : 'border-slate-200 bg-slate-50'}`}>
-                          {s.done ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <Circle className="h-4 w-4 text-slate-400" />}
+                        <button key={s.id} onClick={() => toggleBadHabitStep(bh.id, s.id)} className={`flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-right text-xs ${s.done ? 'border-primary-200 bg-primary-50 line-through text-ink-muted' : 'border-line bg-sand-50'}`}>
+                          {s.done ? <CheckCircle2 className="h-4 w-4 text-primary-600" /> : <Circle className="h-4 w-4 text-ink-muted" />}
                           <span>{s.title}</span>
                         </button>
                       ))}
                       <div className="flex gap-2">
-                        <input type="text" value={badStepInputs[bh.id] || ''} onChange={(e) => setBadStepInputs((p) => ({ ...p, [bh.id]: e.target.value }))} placeholder="أضف خطة أو خطوة للتخلص منها..." className="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs" />
-                        <button onClick={() => addBadHabitStep(bh.id)} className="whitespace-nowrap rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-bold text-white">إضافة خطة</button>
+                        <input type="text" value={badStepInputs[bh.id] || ''} onChange={(e) => setBadStepInputs((p) => ({ ...p, [bh.id]: e.target.value }))} placeholder="أضف خطة أو خطوة للتخلص منها..." className="flex-1 rounded-xl border border-line-strong px-3 py-1.5 text-xs" />
+                        <button onClick={() => addBadHabitStep(bh.id)} className="whitespace-nowrap rounded-xl bg-ink px-3 py-1.5 text-xs font-bold text-white">إضافة خطة</button>
                       </div>
                     </div>
 
-                    <input type="text" value={bh.comment || ''} onChange={(e) => updateBadHabitComment(bh.id, e.target.value)} placeholder="تعليقك الشخصي..." className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs" />
+                    <input type="text" value={bh.comment || ''} onChange={(e) => updateBadHabitComment(bh.id, e.target.value)} placeholder="تعليقك الشخصي..." className="w-full rounded-xl border border-line bg-sand-50 px-3 py-2 text-xs" />
                   </div>
                 ))}
               </div>

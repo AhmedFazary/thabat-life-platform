@@ -442,6 +442,7 @@ export function createEmptyUserData() {
     goals: { daily: [], weekly: [], monthly: [], yearly: [] },
     monthlyPlans: {},
     calendarLogs: {},
+    activityDays: {},
     transactionsByMonth: { [getCurrentMonthKey()]: [] },
     dailyCheckIn: { mood: 'good', energy: 7, focusNote: '' },
     brainScore: 0,
