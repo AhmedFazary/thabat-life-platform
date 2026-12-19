@@ -7,6 +7,7 @@ import { TrendingUp, CheckCircle2, Circle, CalendarDays } from 'lucide-react';
 import { WEEK_DAYS } from '../constants/data';
 import { PointsDashboard } from './ActivityCards';
 import { dateFromKey } from '../lib/activity';
+import { goalsXp } from '../lib/xp';
 
 const toKey = (d) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -122,7 +123,7 @@ export default function StatsTab({ ctx }) {
           label: d.toLocaleDateString(locale, { month: 'short' }),
           done,
           expected,
-          percent: expected ? Math.round((done / expected) * 100) : 0,
+          percent: expected ? Math.min(100, Math.round((done / expected) * 100)) : 0,
           runDone: 0,
           runExpected: 0,
           cumPercent: 0,
@@ -147,10 +148,10 @@ export default function StatsTab({ ctx }) {
             : undefined,
         done: st.done,
         expected: st.expected,
-        percent: st.expected ? Math.round((st.done / st.expected) * 100) : 0,
+        percent: st.expected ? Math.min(100, Math.round((st.done / st.expected) * 100)) : 0,
         runDone: run.runDone,
         runExpected: run.runExpected,
-        cumPercent: run.runExpected ? Math.round((run.runDone / run.runExpected) * 100) : 0,
+        cumPercent: run.runExpected ? Math.min(100, Math.round((run.runDone / run.runExpected) * 100)) : 0,
         isToday: toKey(d) === toKey(today),
       };
     });
@@ -160,7 +161,7 @@ export default function StatsTab({ ctx }) {
     (acc, r) => ({ done: acc.done + r.done, expected: acc.expected + r.expected }),
     { done: 0, expected: 0 }
   );
-  const overall = totals.expected ? Math.round((totals.done / totals.expected) * 100) : 0;
+  const overall = totals.expected ? Math.min(100, Math.round((totals.done / totals.expected) * 100)) : 0;
 
   const latestRun = rows.length ? rows[rows.length - 1] : { cumPercent: 0, runDone: 0, runExpected: 0 };
 
@@ -200,8 +201,11 @@ export default function StatsTab({ ctx }) {
           <p className="mt-1 text-[11px] text-primary-900/80">
             {t('stats.doneOf', {done: totals.done, expected: totals.expected})}
           </p>
+          <p className="mt-1 text-[11px] font-bold text-primary-700" data-testid="goals-points">
+            {t('stats.goalsPoints', { n: goalsXp(data).total.toLocaleString(locale) })}
+          </p>
           <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-card/70">
-            <div className="h-full rounded-full bg-primary-600" style={{ width: `${overall}%` }} />
+            <div className="h-full rounded-full bg-primary-600" style={{ width: `${Math.min(100, overall)}%` }} />
           </div>
         </div>
 
@@ -230,13 +234,13 @@ export default function StatsTab({ ctx }) {
         <div className="rounded-2xl border border-primary-200 bg-primary-50/70 p-4 shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-primary-800">{t('stats.yearToDate')}</span>
-            <span className="text-xl font-extrabold text-primary-700">{latestRun.cumPercent}%</span>
+            <span className="text-xl font-extrabold text-primary-700">{Math.min(100, latestRun.cumPercent)}%</span>
           </div>
           <p className="mt-1 text-[11px] text-primary-800/80">
             {t('stats.yearRun', {done: latestRun.runDone, expected: latestRun.runExpected})}
           </p>
           <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-card/70">
-            <div className="h-full rounded-full bg-primary-600" style={{ width: `${latestRun.cumPercent}%` }} />
+            <div className="h-full rounded-full bg-primary-600" style={{ width: `${Math.min(100, latestRun.cumPercent)}%` }} />
           </div>
         </div>
       )}
@@ -253,7 +257,7 @@ export default function StatsTab({ ctx }) {
                 <CartesianGrid strokeDasharray="3 3" stroke="#E3DED3" />
                 <XAxis dataKey={(row) => row.axisLabel ?? row.label} stroke="#6B665A" fontSize={11} interval={period === 'month' ? 3 : 0} />
                 <YAxis stroke="#6B665A" fontSize={11} domain={[0, 100]} />
-                <Tooltip formatter={(v, name) => [`${v}%`, name]} />
+                <Tooltip formatter={(v, name) => [`${Math.min(100, v)}%`, name]} />
                 {period === 'month' && <Legend wrapperStyle={{ fontSize: 11 }} />}
                 <Bar dataKey="percent" name={t('stats.series.today')} fill="#4F6F52" radius={[6, 6, 0, 0]} />
                 {period === 'month' && (
@@ -292,7 +296,7 @@ export default function StatsTab({ ctx }) {
                 </td>
                 <td className="py-2 font-bold text-ink">{r.expected ? `${r.percent}%` : '—'}</td>
                 {period === 'month' && (
-                  <td className="py-2 font-bold text-primary-700">{r.runExpected ? `${r.cumPercent}%` : '—'}</td>
+                  <td className="py-2 font-bold text-primary-700">{r.runExpected ? `${Math.min(100, r.cumPercent)}%` : '—'}</td>
                 )}
               </tr>
             ))}

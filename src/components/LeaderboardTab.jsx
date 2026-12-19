@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Shield, ShieldCheck, ArrowUp, ArrowDown, Eye, EyeOff } from 'lucide-react';
+import { Shield, ShieldCheck, ArrowUp, ArrowDown, Eye, EyeOff, User } from 'lucide-react';
 import { useLanguage } from '../i18n';
 import { pluralCount } from '../i18n/strings.js';
 import { TIERS, clampTier, rankEntries, standingFor, publicEntry, levelProgress } from '../lib/leaderboard';
-import { weekStartKey, weeklyXp, windowXp, totalXp, LEAGUE_WINDOWS } from '../lib/xp';
+import { weekStartKey, windowXp, totalXp, LEAGUE_WINDOWS } from '../lib/xp';
 import { publishLeagueEntry, fetchLeagueEntries, removeLeagueEntry } from '../firebase';
 
 export default function LeaderboardTab({ ctx }) {
@@ -12,7 +12,7 @@ export default function LeaderboardTab({ ctx }) {
   const uid = session?.uid || '';
   const week = weekStartKey();
   const tier = clampTier(data?.leagueTier);
-  const xp = useMemo(() => weeklyXp(data, week), [data, week]);
+  const xp = useMemo(() => windowXp(data, 'week'), [data]);
   const visible = data?.showInLeaderboard !== false;
   const [entries, setEntries] = useState([]);
   const [period, setPeriod] = useState('week');
@@ -79,6 +79,12 @@ export default function LeaderboardTab({ ctx }) {
             <div className="mt-2 h-2 w-full max-w-xs overflow-hidden rounded-full bg-sand-100">
               <div className="h-full rounded-full bg-primary-600" style={{ width: `${progress.percent}%` }} data-testid="level-progress" />
             </div>
+            <p className="mt-2 text-sm font-bold text-ink" data-testid="my-line">
+              {session?.name || data?.profile?.name || '—'}
+              <span className="mx-1.5 text-ink-muted">·</span>
+              <span className="text-primary-700">{myTotal.toLocaleString(locale)}</span>
+              <span className="ms-1 text-[11px] font-medium text-ink-muted">{t('league.xp')}</span>
+            </p>
             <p className="mt-1 text-[11px] text-ink-muted" data-testid="level-next">
               {progress.isMax ? t('league.maxLevel') : t('league.toNext', { n: progress.toNext.toLocaleString(locale) })}
             </p>
@@ -129,10 +135,10 @@ export default function LeaderboardTab({ ctx }) {
       </div>
 
       <div className="rounded-2xl border border-line bg-card shadow-sm" data-testid="league-list">
-        {state === 'loading' && <p className="p-4 text-xs text-ink-muted">{t('league.loading')}</p>}
-        {state === 'error' && <p className="p-4 text-xs text-danger-700">{t('league.error')}</p>}
-        {state === 'ready' && total === 0 && <p className="p-4 text-xs text-ink-muted">{t('league.empty')}</p>}
-        {state === 'ready' && ranked.map((row, index) => {
+        {state === 'loading' && total === 0 && <p className="px-3 py-2 text-[11px] text-ink-muted">{t('league.loading')}</p>}
+
+        {state === 'ready' && total === 0 && <p className="px-3 py-2 text-[11px] text-ink-muted">{t('league.empty')}</p>}
+        {ranked.map((row, index) => {
           const isMine = row.uid === uid;
           const standing = standingFor(row.rank, total);
           const prev = ranked[index - 1];
@@ -154,9 +160,9 @@ export default function LeaderboardTab({ ctx }) {
                 <span className="w-5 shrink-0 text-center text-[11px] font-bold text-ink-muted">{row.rank}</span>
                 {row.photo
                   ? <img src={row.photo} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover" />
-                  : <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary-600 text-sm font-extrabold text-white">{(row.initial || '?').slice(0, 1)}</span>}
+                  : <span data-testid="league-avatar" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-sand-100 text-ink-muted"><User className="h-5 w-5" /></span>}
                 <div className="min-w-0 flex-1">
-                  <div className={`truncate text-xs font-bold ${isMine ? 'text-primary-900' : 'text-ink'}`}>{row.displayName}{isMine ? ` · ${t('league.you')}` : ''}</div>
+                  <div className={`truncate text-xs font-bold ${isMine ? 'text-primary-900' : 'text-ink'}`}>{(row.displayName || '').trim() || t('league.userN', { n: row.rank })}{isMine ? ` · ${t('league.you')}` : ''}</div>
                   <div className="text-[10px] text-ink-muted">{pluralCount(lang, row.streak, 'day')}</div>
                 </div>
                 <span className="shrink-0 text-xs font-extrabold text-primary-700">{pluralCount(lang, row.xp, 'xp')}</span>

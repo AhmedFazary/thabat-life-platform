@@ -33,7 +33,7 @@ import { isNativeShell, smsPermissionState, requestSmsPermission, takePendingSms
 import { parseSharedMessage } from './lib/financeParse';
 import { summaryForMonth, financeChartRows, changeTransaction, ledgerDate, runningBalance } from './lib/financeLedger';
 import { useLanguage } from './i18n';
-import { weekStartKey, weeklyXp, windowXp, totalXp, LEAGUE_WINDOWS } from './lib/xp';
+import { weekStartKey, windowXp, totalXp, LEAGUE_WINDOWS } from './lib/xp';
 import { publicEntry } from './lib/leaderboard';
 import DashboardTab from './components/DashboardTab';
 import FlipClock from './components/FlipClock';
@@ -72,6 +72,54 @@ function writeCachedSnapshot(uid, snapshot) {
   } catch {
     // التخزين المحلي ممكن يكون ممتلئ أو مقفول — مش مشكلة، بنكمل من غير كاش
   }
+}
+
+// الأهداف: السنة لوحدها، وأربع شهور لكل ربع لوحدها. الشهري القديم بيتنقل للربع بتاعه، والأسبوعي واليومي بيتشالوا.
+function currentQuarter() {
+  return ['q1', 'q2', 'q3', 'q4'][Math.floor(new Date().getMonth() / 3)];
+}
+
+function quarterOfMonth(month) {
+  const m = Number(month);
+  if (!Number.isFinite(m) || m < 1 || m > 12) return currentQuarter();
+  if (m <= 3) return 'q1';
+  if (m <= 6) return 'q2';
+  if (m <= 9) return 'q3';
+  return 'q4';
+}
+
+const QUARTER_KEYS = ['q1', 'q2', 'q3', 'q4'];
+
+// الأهداف اللي مخلصتش في ربع عدّى بتتنقل للربع الحالي، مع حفظ خطواتها وتقدمها.
+function rolloverGoals(goals) {
+  const currentIndex = Math.floor(new Date().getMonth() / 3);
+  const currentKey = QUARTER_KEYS[currentIndex];
+  const next = {};
+  for (const key of QUARTER_KEYS) next[key] = [...(goals?.[key] || [])];
+  let moved = false;
+  for (let i = 0; i < currentIndex; i += 1) {
+    const key = QUARTER_KEYS[i];
+    const stay = [];
+    for (const goal of next[key]) {
+      const steps = goal?.steps || [];
+      const finished = steps.length > 0 && steps.every((step) => step?.done);
+      if (finished) { stay.push(goal); continue; }
+      next[currentKey].push({ ...goal, carriedFrom: key });
+      moved = true;
+    }
+    next[key] = stay;
+  }
+  return { goals: next, moved, currentKey };
+}
+
+function migrateGoals(goals) {
+  const next = { yearly: [...(goals?.yearly || [])], q1: [...(goals?.q1 || [])], q2: [...(goals?.q2 || [])], q3: [...(goals?.q3 || [])], q4: [...(goals?.q4 || [])] };
+  const monthly = Array.isArray(goals?.monthly) ? goals.monthly : [];
+  for (const goal of monthly) {
+    const key = quarterOfMonth(goal?.month ?? goal?.monthNumber ?? (goal?.date ? String(goal.date).slice(5, 7) : ''));
+    next[key].push(goal);
+  }
+  return next;
 }
 
 export default function App() {
@@ -348,7 +396,7 @@ export default function App() {
             workTasks: Array.isArray(cloud.workTasks) ? cloud.workTasks : [],
             prayers: cloud.prayers || base.prayers,
             extraWorship: Array.isArray(cloud.extraWorship) ? cloud.extraWorship : base.extraWorship,
-            goals: { ...base.goals, ...(cloud.goals || {}) },
+            goals: migrateGoals({ ...base.goals, ...(cloud.goals || {}) }),
             monthlyPlans: cloud.monthlyPlans || {},
             calendarLogs: cloud.calendarLogs || {},
             transactionsByMonth: cloud.transactionsByMonth || base.transactionsByMonth,
@@ -777,7 +825,7 @@ export default function App() {
       goals: {
         ...prev.goals,
         [scope]: prev.goals[scope].map((g) =>
-          g.id === goalId ? { ...g, steps: (g.steps || []).map((s) => (s.id === stepId ? { ...s, done: !s.done } : s)) } : g
+          g.id === goalId ? { ...g, steps: (g.steps || []).map((s) => (s.id === stepId ? { ...s, done: !s.done, doneAt: !s.done ? new Date().toISOString() : '' } : s)) } : g
         ),
       },
     }));
@@ -1023,7 +1071,7 @@ export default function App() {
   const balanceAnchors = data.balanceAnchors || [];
   // النقاط بتتكتب في المتصدرين أول ما تتغير، مش مستنية منتصف الليل ولا فتح الصفحة
   const leagueWeek = weekStartKey();
-  const leagueXp = useMemo(() => weeklyXp(data, leagueWeek).total, [data, leagueWeek]);
+  const leagueXp = useMemo(() => windowXp(data, 'week').total, [data]);
   useEffect(() => {
     const uid = session?.uid;
     if (!uid) return undefined;
@@ -1041,6 +1089,15 @@ export default function App() {
     }, 600);
     return () => clearTimeout(timer);
   }, [session?.uid, session?.name, session?.photo, leagueWeek, leagueXp, data?.showInLeaderboard, data?.profile?.avatar, data?.calendarLogs, data?.activityDays]);
+
+  // ترحيل أهداف الربع اللي فات مرة واحدة كل ربع، من غير أي خطوة يدوية
+  useEffect(() => {
+    if (!dataLoaded || !data?.goals) return;
+    const currentKey = QUARTER_KEYS[Math.floor(new Date().getMonth() / 3)];
+    if (data.goalsRolledTo === currentKey) return;
+    const result = rolloverGoals(data.goals);
+    setData((prev) => ({ ...prev, goals: result.goals, goalsRolledTo: currentKey }));
+  }, [dataLoaded, data?.goalsRolledTo]);
 
   const runningTotals = useMemo(
     () => runningBalance(data.transactionsByMonth, selectedMonth, balanceAnchors),
@@ -1194,11 +1251,11 @@ export default function App() {
       setData((prev) => {
         const bp = prev.brainProgress || { math: {}, memory: {}, riddle: {} };
         const cur = bp.math?.[mathLevel] || 0;
-        return {
+        return writeActivity({
           ...prev,
           brainScore: (prev.brainScore || 0) + pts,
           brainProgress: { ...bp, math: { ...(bp.math || {}), [mathLevel]: Math.min(100, cur + 1) } },
-        };
+        }, dateKey(), { brainWins: (activity(prev, dateKey()).brainWins || 0) + 1 });
       });
       setMathActive(false);
       setTimeout(() => startMathRound(mathLevel), 850);
@@ -1242,7 +1299,7 @@ export default function App() {
           ...prev,
           brainScore: (prev.brainScore || 0) + pts,
           brainProgress: { ...bp, memory: { ...(bp.memory || {}), [memoryLevel]: Math.min(100, cur + 1) } },
-        }, dateKey(), { memory: true });
+        }, dateKey(), { memory: true, brainWins: (activity(prev, dateKey()).brainWins || 0) + 1 });
       });
       setTimeout(() => startMemoryRound(memoryLevel), 900);
     } else {
@@ -1276,7 +1333,7 @@ export default function App() {
           ...prev,
           brainScore: (prev.brainScore || 0) + pts,
           brainProgress: { ...bp, riddle: { ...(bp.riddle || {}), [riddleLevel]: Math.min(100, cur + 1) } },
-        }, dateKey(), { riddle: true });
+        }, dateKey(), { riddle: true, brainWins: (activity(prev, dateKey()).brainWins || 0) + 1 });
       });
       setTimeout(() => {
         setRiddleIdx((i) => i + 1);

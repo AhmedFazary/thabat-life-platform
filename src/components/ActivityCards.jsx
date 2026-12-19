@@ -1,7 +1,8 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {CalendarCheck, CheckCircle2, Shield, Snowflake, Star, ArrowLeft, Moon, Check, ChevronLeft, ChevronRight} from 'lucide-react';
 import {useLanguage} from '../i18n';
-import {activity, earned, freezeAvailable, habitDoneOn, habitRate, weekKeys, shiftDay, dateFromKey, dateKey, WEEK_TARGET, monthFreezes, MONTH_FREEZE_LIMIT, canCloseDay, taskDoneOn, minutesUntilClose, lightPlan} from '../lib/activity';
+import {dayXp} from '../lib/xp';
+import {activity, freezeAvailable, habitDoneOn, habitRate, weekKeys, shiftDay, dateFromKey, dateKey, WEEK_TARGET, monthFreezes, MONTH_FREEZE_LIMIT, canCloseDay, taskDoneOn, minutesUntilClose, lightPlan} from '../lib/activity';
 
 const number=(n)=>n.toLocaleString('en-US');
 const percent=(done,total)=>total?Math.min(100,Math.round(done*100/total)):0;
@@ -37,7 +38,7 @@ export function DayCard({ctx}) {
   return <section aria-label={t('day.title')} className="space-y-3 rounded-2xl border border-primary-200 bg-card p-4 shadow-sm">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="flex items-start gap-2"><CalendarCheck className="mt-0.5 h-5 w-5 text-primary-700"/><div><h2 className="text-sm font-extrabold text-ink">{t('day.title')}</h2><p className="mt-1 text-xs text-ink-muted">{subtitle}</p></div></div>
-      <button type="button" onClick={()=>setActiveTab('stats')} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary-50 px-2.5 text-xs font-bold text-primary-800" aria-label={t('day.pointsAria')}><Star size={14}/>{t('day.points',{n:earned(day)})} <ArrowLeft size={13} className="ltr:rotate-180"/></button>
+      <button type="button" onClick={()=>setActiveTab('stats')} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary-50 px-2.5 text-xs font-bold text-primary-800" aria-label={t('day.pointsAria')}><Star size={14}/>{t('day.points',{n:dayXp(data,todayKey).total})} <ArrowLeft size={13} className="ltr:rotate-180"/></button>
     </div>
     <div className="grid grid-cols-3 gap-3">{columns.map(([name,done,total])=><div key={name}><div className="flex flex-wrap justify-between gap-1 text-[11px] font-bold text-ink"><span>{name}</span><bdi>{total?`${done}/${total}`:'—'}</bdi></div><div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-sand-100"><div className="h-full rounded-full bg-primary-600" style={{width:`${percent(done,total)}%`}}/></div></div>)}</div>
 
@@ -52,12 +53,7 @@ export function DayCard({ctx}) {
 
     {closed?<div className="flex items-center justify-between gap-3"><p className="flex items-center gap-1.5 text-xs font-bold text-primary-800" role="status"><CheckCircle2 size={16}/>{day.closedAsLight?t('day.status.closedLight'):t('day.status.closed')}</p><button type="button" disabled={!dataLoaded} className={soft} onClick={()=>updateDayMode('open')}>{t('day.reopen')}</button></div>:
       <div className="space-y-2">
-        <div className="grid grid-cols-2 gap-2">
-          <button type="button" disabled={!dataLoaded||!closable} aria-describedby={closable?undefined:'day-close-note'} className={primary} onClick={()=>updateDayMode('closed')}>{t('day.close')}</button>
-          <button type="button" disabled={!dataLoaded||!data.habits.length} className={soft} onClick={()=>updateDayMode(light?'open':'light')}><span className="inline-flex items-center gap-1.5"><Moon size={15}/>{light?t('day.backToFull'):t('day.lightButton')}</span></button>
-        </div>
-        {!closable&&<p id="day-close-note" data-testid="close-gate" role="status" className="text-[11px] leading-relaxed text-ink-muted">{t('day.gate',{wait:waitText})}</p>}
-        {light&&!data.habits.length&&<p className="text-[11px] text-ink-muted">{t('day.light.noHabits')}</p>}
+        <p className="text-[11px] leading-relaxed text-ink-muted">{t('day.autoClose')}</p>
       </div>}
     <div className="space-y-1 border-t border-line pt-2 text-xs text-ink-muted">
       <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-1.5"><Shield size={15} className="text-primary-700"/><span>{t('day.streakLabel')} <strong className="text-ink">{canFreeze&&overallStreak.count===0?t('day.streakStopped'):t('day.streakDays',{n:overallStreak.count})}</strong>{overallStreak.frozen>0?' · '+t('day.streakFrozen'):''}</span></div>
@@ -132,11 +128,11 @@ export function PointsDashboard({data,todayKey}) {
   const week=weekKeys(shiftDay(todayKey,7*weekOffset));
   const pointsByDay=week.map((key)=>{
     const day=activity(data,key);
-    const hasScoreRecord=Array.isArray(day.habitIds)||Array.isArray(day.taskIds)||day.memory||day.riddle||day.mode==='closed'||day.mode==='light';
-    return {key,points:key<=todayKey&&hasScoreRecord?earned(day):null};
+    const hasScoreRecord=Array.isArray(day.habitIds)||Array.isArray(day.taskIds)||day.memory||day.riddle||day.brainWins||day.mode==='closed'||day.mode==='light'||Object.values(data.badHabitDays||{}).some((marks)=>marks?.[key]);
+    return {key,points:key<=todayKey&&hasScoreRecord?dayXp(data,key).total:null};
   });
   const total=pointsByDay.reduce((sum,row)=>sum+(row.points||0),0);
-  const today=earned(activity(data,todayKey));
+  const today=dayXp(data,todayKey).total;
   return <section aria-label={t('points.title')} className="space-y-3">
     <div className="grid gap-3 lg:grid-cols-2">
       <div className="min-w-0 rounded-2xl border border-primary-200 bg-primary-50 p-4 shadow-sm"><h2 className="flex items-center gap-2 text-sm font-extrabold text-primary-900"><Star size={17}/>{t('points.heading')}</h2>

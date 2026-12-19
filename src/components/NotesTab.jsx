@@ -13,6 +13,8 @@ export default function NotesTab({ ctx }) {
   const [query, setQuery] = useState('');
   const [newText, setNewText] = useState('');
   const [newPhoto, setNewPhoto] = useState('');
+  const [viewer, setViewer] = useState(null);
+  const [zoom, setZoom] = useState(1);
   const [busy, setBusy] = useState(false);
 
   const notes = (data.notes || []).filter((n) =>
@@ -182,13 +184,15 @@ export default function NotesTab({ ctx }) {
               ) : (
                 <>
                   {n.photo && (
-                    <img
-                      src={n.photo}
-                      alt=""
-                      loading="lazy"
-                      decoding="async"
-                      className="mb-2 max-h-56 w-full rounded-xl bg-sand-100 object-cover"
-                    />
+                    <button
+                      type="button"
+                      onClick={() => { setViewer(n.photo); setZoom(1); }}
+                      aria-label={t('notes.openImage')}
+                      data-testid="note-image"
+                      className="mb-2 block w-full overflow-hidden rounded-xl bg-sand-100"
+                    >
+                      <img src={n.photo} alt="" loading="lazy" decoding="async" className="max-h-56 w-full object-cover" />
+                    </button>
                   )}
                   <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink">{n.text}</p>
                   <div className="mt-3 flex items-center justify-between border-t border-line pt-2">
@@ -221,6 +225,33 @@ export default function NotesTab({ ctx }) {
               )}
             </div>
           ))}
+        </div>
+      )}
+      {viewer && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 p-3"
+          role="dialog"
+          aria-modal="true"
+          data-testid="image-viewer"
+          onClick={() => { setViewer(null); setZoom(1); }}
+          onDoubleClick={(e) => { e.stopPropagation(); setZoom((z) => (z > 1 ? 1 : 2.5)); }}
+        >
+          <img
+            src={viewer}
+            alt=""
+            onClick={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => { e.stopPropagation(); setZoom((z) => (z > 1 ? 1 : 2.5)); }}
+            style={{ transform: `scale(${zoom})` }}
+            className="max-h-full max-w-full rounded-lg object-contain transition-transform duration-200"
+          />
+          <button
+            type="button"
+            onClick={() => { setViewer(null); setZoom(1); }}
+            aria-label={t('notes.closeImage')}
+            className="absolute end-4 top-4 grid h-11 w-11 place-items-center rounded-full bg-white/15 text-2xl font-bold text-white"
+          >
+            ×
+          </button>
         </div>
       )}
     </div>

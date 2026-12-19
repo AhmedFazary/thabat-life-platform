@@ -49,13 +49,13 @@ function BadHabitMonth({ habitId, days, todayKey, onToggle }) {
             <button
               key={key}
               type="button"
-              disabled={future}
-              onClick={() => onToggle(habitId, key)}
+              disabled={key !== todayKey}
+              onClick={() => { if (key === todayKey) onToggle(habitId, key); }}
               aria-pressed={Boolean(mark)}
               aria-label={`${formatDateLabel(locale, key)}: ${label}`}
               data-date={key}
               data-mark={mark || ''}
-              className={`flex h-10 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border text-[11px] font-bold leading-none ${tone} ${future ? 'opacity-40' : ''}`}
+              className={`flex h-10 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border text-[11px] font-bold leading-none ${tone} ${future ? 'opacity-40' : ''} ${key !== todayKey ? 'cursor-default' : ''}`}
             >
               <span>{Number(key.slice(8, 10))}</span>
               {mark === 'clean' && <Check size={11} />}
@@ -115,9 +115,9 @@ export default function BadHabitsTab({ ctx }) {
 
   return (
           <div className="space-y-6">
-            <form onSubmit={addBadHabit} className="rounded-2xl border border-line bg-card p-5 shadow-sm space-y-4 lg:max-w-3xl">
+            <form onSubmit={addBadHabit} className="rounded-2xl border border-line bg-card p-5 shadow-sm space-y-4">
               <h3 className="font-bold text-danger-600">{t('bad.title')}</h3>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3">
                 <input type="text" value={newBadHabitTitle} onChange={(e) => setNewBadHabitTitle(e.target.value)} placeholder={t('bad.namePlaceholder')} className="rounded-xl border border-line-strong px-4 py-2.5 text-sm md:col-span-2" />
                 <div className="flex min-w-0 gap-2">
                   <input
@@ -161,7 +161,7 @@ export default function BadHabitsTab({ ctx }) {
                           <h4 className="text-lg font-bold">{bh.title}</h4>
                           <span className="rounded-lg bg-danger-50 px-2.5 py-0.5 text-xs font-semibold text-danger-600">{t('bad.since', { since: storedLabel(t, bh.since || 'من فترة') })}</span>
                         </div>
-                        <p className="mt-1 text-xs text-ink-muted">{t('bad.cleanDays')} <strong className="text-primary-600">{pluralCount(lang, bh.cleanDays, 'day')}</strong></p>
+                        <p className="mt-1 text-xs text-ink-muted">{t('bad.cleanDays')} <strong className="text-primary-600">{pluralCount(lang, Number(bh.cleanDays) || 0, 'day')}</strong></p>
                       </div>
                       <button onClick={() => deleteBadHabit(bh.id)} className="text-ink-muted hover:text-danger-600"><Trash2 className="h-4 w-4" /></button>
                     </div>

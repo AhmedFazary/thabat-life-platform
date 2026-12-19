@@ -51,9 +51,10 @@ export default function GoalsTab({ ctx }) {
                 <div className="flex flex-wrap gap-1.5">
                   {[
                     { id: 'yearly', label: t('goals.scope.yearly') },
-                    { id: 'monthly', label: t('goals.scope.monthly') },
-                    { id: 'weekly', label: t('goals.scope.weekly') },
-                    { id: 'daily', label: t('goals.scope.daily') },
+                    { id: 'q1', label: t('goals.q1') },
+                    { id: 'q2', label: t('goals.q2') },
+                    { id: 'q3', label: t('goals.q3') },
+                    { id: 'q4', label: t('goals.q4') },
                   ].map((s) => (
                     <button key={s.id} onClick={() => setGoalScope(s.id)} className={`rounded-xl px-3.5 py-2 text-xs font-bold ${goalScope === s.id ? 'bg-primary-600 text-white' : 'bg-sand-100 text-ink'}`}>
                       {s.label} ({(data.goals[s.id] || []).length})
@@ -62,9 +63,11 @@ export default function GoalsTab({ ctx }) {
                 </div>
               </div>
 
-              <form onSubmit={(e) => addGoal(e, true)} className="mb-2 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <input ref={goalInputRef} type="text" value={newGoalTitle} onChange={(e) => { setNewGoalTitle(e.target.value); if (goalFormError) setGoalFormError(''); }} placeholder={t('goals.titlePlaceholder')} className={`rounded-xl border px-4 py-2.5 text-sm md:col-span-2 ${goalFormError ? 'border-danger-400 bg-danger-50/40' : 'border-line-strong'}`} />
-                <select value={newGoalArea} onChange={(e) => setNewGoalArea(e.target.value)} className="rounded-xl border border-line-strong px-3 py-2.5 text-sm">
+              <form onSubmit={(e) => addGoal(e, true)} className="mb-2 space-y-3">
+                <input ref={goalInputRef} type="text" value={newGoalTitle} onChange={(e) => { setNewGoalTitle(e.target.value); if (goalFormError) setGoalFormError(''); }} placeholder={t('goals.titlePlaceholder')} className={`w-full min-w-0 rounded-xl border px-4 py-2.5 text-sm ${goalFormError ? 'border-danger-400 bg-danger-50/40' : 'border-line-strong'}`} />
+                
+                <div className="flex flex-wrap items-center gap-2 sm:justify-start">
+                  <select value={newGoalArea} onChange={(e) => setNewGoalArea(e.target.value)} className="w-full min-w-0 rounded-xl border border-line-strong px-3 py-2.5 text-sm sm:w-auto sm:max-w-[14rem]">
                   <option value="الدين والعبادات">{t('onb.area.faith')}</option>
                   <option value="الشغل والمشاريع">{t('onb.area.work')}</option>
                   <option value="المال والادخار">{t('onb.area.money')}</option>
@@ -72,8 +75,7 @@ export default function GoalsTab({ ctx }) {
                   <option value="التعلم والتطوير">{t('onb.area.learning')}</option>
                   <option value="الأسرة والحياة">{t('goals.area.family')}</option>
                 </select>
-                <div className="flex flex-wrap gap-2">
-                  <button type="submit" className="flex-1 shrink-0 whitespace-nowrap rounded-xl bg-primary-600 px-3 py-2.5 text-xs font-bold text-white hover:bg-primary-500 flex items-center justify-center gap-1">
+                  <button type="submit" className="shrink-0 whitespace-nowrap rounded-xl bg-primary-600 px-3 py-2.5 text-xs font-bold text-white hover:bg-primary-500 flex items-center justify-center gap-1">
                     <Wand2 className="h-3.5 w-3.5" />
                     <span>{t('goals.ai')}</span>
                   </button>
@@ -85,7 +87,27 @@ export default function GoalsTab({ ctx }) {
               {goalFormError && <p className="mb-4 text-xs font-bold text-danger-600">{goalFormError}</p>}
               {!goalFormError && <div className="mb-4" />}
 
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {(() => {
+                const scoped = data.goals[goalScope] || [];
+                const carried = scoped.filter((goal) => goal.carriedFrom);
+                if (!carried.length) return null;
+                return (
+                  <div className="mb-4 rounded-xl border border-primary-200 bg-primary-50/60 p-3" data-testid="carried-goals">
+                    <div className="mb-2 text-xs font-bold text-primary-900">{t('goals.carried', { quarter: t(`goals.${carried[0].carriedFrom}`) })}</div>
+                    <div className="space-y-2">
+                      {carried.map((goal) => (
+                        <div key={goal.id} className="rounded-lg border border-line bg-card px-3 py-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="min-w-0 truncate text-sm font-semibold text-ink">{goal.title}</span>
+                            <span className="shrink-0 text-[11px] font-bold text-primary-700">{(goal.steps || []).filter((step) => step.done).length}/{(goal.steps || []).length}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+              <div className={`grid grid-cols-1 gap-4 ${(data.goals[goalScope] || []).length > 1 ? 'md:grid-cols-2' : ''}`}>
                 {(data.goals[goalScope] || []).map((goal) => {
                   const steps = goal.steps || [];
                   const doneSteps = steps.filter((s) => s.done).length;

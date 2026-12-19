@@ -348,7 +348,7 @@ export default function FinanceTab({ ctx }) {
             <form onSubmit={handleAddTransaction} className="flex flex-col justify-center gap-3 rounded-2xl border border-line bg-card p-5 shadow-sm sm:col-span-2 lg:col-span-1">
               <input type="text" value={newTxTitle} onChange={(e) => setNewTxTitle(e.target.value)} placeholder={t('finance.form.title')} className="rounded-xl border border-line-strong px-4 py-2.5 text-sm sm:col-span-2" />
               <input type="number" value={newTxAmount} onChange={(e) => setNewTxAmount(e.target.value)} placeholder={t('finance.form.amount')} className="rounded-xl border border-line-strong px-3 py-2.5 text-sm" />
-              <div className="flex min-w-0 gap-2">
+              <div className="flex min-w-0 flex-wrap gap-2">
                 <select value={newTxType} onChange={(e) => setNewTxType(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-line-strong px-2 py-2.5 text-sm">
                   <option value="expense">{t('finance.type.expense')}</option>
                   <option value="income">{t('finance.type.income')}</option>

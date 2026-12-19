@@ -49,7 +49,7 @@ export function publicEntry({ uid, name, photo, xp, streak, windows, xpTotal }) 
   }
   return {
     uid,
-    displayName: displayName || '—',
+    displayName: displayName || '',
     initial: initialOf(displayName),
     photo: /^https?:\/\//.test(String(photo || '')) ? String(photo).slice(0, 400) : '',
     xp: Math.max(0, Math.round(Number(xp) || 0)),
