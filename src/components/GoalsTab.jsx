@@ -62,7 +62,7 @@ export default function GoalsTab({ ctx }) {
                 </div>
               </div>
 
-              <form onSubmit={(e) => addGoal(e, true)} className="mb-2 grid grid-cols-1 gap-3 md:grid-cols-4">
+              <form onSubmit={(e) => addGoal(e, true)} className="mb-2 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <input ref={goalInputRef} type="text" value={newGoalTitle} onChange={(e) => { setNewGoalTitle(e.target.value); if (goalFormError) setGoalFormError(''); }} placeholder={t('goals.titlePlaceholder')} className={`rounded-xl border px-4 py-2.5 text-sm md:col-span-2 ${goalFormError ? 'border-danger-400 bg-danger-50/40' : 'border-line-strong'}`} />
                 <select value={newGoalArea} onChange={(e) => setNewGoalArea(e.target.value)} className="rounded-xl border border-line-strong px-3 py-2.5 text-sm">
                   <option value="الدين والعبادات">{t('onb.area.faith')}</option>
@@ -72,12 +72,12 @@ export default function GoalsTab({ ctx }) {
                   <option value="التعلم والتطوير">{t('onb.area.learning')}</option>
                   <option value="الأسرة والحياة">{t('goals.area.family')}</option>
                 </select>
-                <div className="flex gap-2">
-                  <button type="submit" className="flex-1 whitespace-nowrap rounded-xl bg-primary-600 px-3 py-2.5 text-xs font-bold text-white hover:bg-primary-500 flex items-center justify-center gap-1">
+                <div className="flex flex-wrap gap-2">
+                  <button type="submit" className="flex-1 shrink-0 whitespace-nowrap rounded-xl bg-primary-600 px-3 py-2.5 text-xs font-bold text-white hover:bg-primary-500 flex items-center justify-center gap-1">
                     <Wand2 className="h-3.5 w-3.5" />
                     <span>{t('goals.ai')}</span>
                   </button>
-                  <button type="button" onClick={(e) => addGoal(e, false)} className="whitespace-nowrap rounded-xl border border-line-strong px-3 py-2.5 text-xs font-bold text-ink">
+                  <button type="button" onClick={(e) => addGoal(e, false)} className="shrink-0 whitespace-nowrap rounded-xl border border-line-strong px-3 py-2.5 text-xs font-bold text-ink">
                     {t('goals.manual')}
                   </button>
                 </div>
@@ -102,13 +102,19 @@ export default function GoalsTab({ ctx }) {
                       </div>
 
                       <div className="space-y-1.5 rounded-xl border border-line bg-card p-3">
-                        <div className="flex justify-between text-xs font-bold">
-                          <span className="text-primary-600">{t('goals.progress', { pct, done: doneSteps, total: steps.length })}</span>
-                          <span className="text-accent-700">{t('goals.remaining', { pct: remaining })}</span>
-                        </div>
-                        <div className="h-2.5 w-full overflow-hidden rounded-full bg-sand-100">
-                          <div className="h-full rounded-full bg-primary-600 transition-all duration-300" style={{ width: `${pct}%` }} />
-                        </div>
+                        {steps.length === 0 ? (
+                          <p className="text-xs font-bold text-ink-muted">{t('goals.noSteps')}</p>
+                        ) : (
+                          <>
+                            <div className="flex justify-between text-xs font-bold">
+                              <span className="text-primary-600">{t('goals.progress', { pct, done: doneSteps, total: steps.length })}</span>
+                              <span className="text-accent-700">{t('goals.remaining', { pct: remaining })}</span>
+                            </div>
+                            <div className="h-2.5 w-full overflow-hidden rounded-full bg-sand-100">
+                              <div className="h-full rounded-full bg-primary-600 transition-all duration-300" style={{ width: `${pct}%` }} />
+                            </div>
+                          </>
+                        )}
                       </div>
 
                       <div className="space-y-1.5">

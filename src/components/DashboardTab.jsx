@@ -5,6 +5,9 @@ import TaskList from './TaskList';
 import { DayCard } from './ActivityCards';
 import { habitDoneOn } from '../lib/activity';
 import { useLanguage, displayTime } from '../i18n';
+import { formatMonthLabel } from './Pickers';
+import { formatHabitTime } from '../lib/habitTime';
+import { pluralCount } from '../i18n/strings.js';
 
 export default function DashboardTab({ ctx }) {
   const { t, locale, lang } = useLanguage();
@@ -16,6 +19,7 @@ export default function DashboardTab({ ctx }) {
     habitStreaks,
     todayHabitsDone,
     financeSummary,
+    runningTotals,
     selectedMonth,
     weeklyChartData,
     setStatsPeriod,
@@ -94,7 +98,7 @@ export default function DashboardTab({ ctx }) {
             <span className="text-sm font-extrabold text-primary-700">{weekPercent===null?"—":`${weekPercent}%`}</span>
           </div>
           <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-sand-100">
-            <div className="h-full rounded-full bg-primary-500" style={{ width: `${weekPercent===null?"—":`${weekPercent}%`}` }} />
+            <div className="h-full rounded-full bg-primary-500" style={{ width: weekPercent===null?"0%":`${weekPercent}%` }} />
           </div>
         </div>
         <ArrowLeft className="h-3.5 w-3.5 shrink-0 text-ink-muted ltr:rotate-180" />
@@ -161,7 +165,7 @@ export default function DashboardTab({ ctx }) {
                         {h.title}
                       </div>
                       <div className="text-[11px] text-ink-muted">
-                        {displayTime(h.time, lang) || t('dash.anyTime')} • {t('dash.streakDays',{n:habitStreaks[h.id]?.count || 0})}
+                        {displayTime(formatHabitTime(h.time, locale), lang) || t('dash.anyTime')} • {pluralCount(lang, habitStreaks[h.id]?.count || 0, 'day')}
                       </div>
                     </div>
                   </div>
@@ -180,7 +184,7 @@ export default function DashboardTab({ ctx }) {
         <div className="mb-2 flex items-center justify-between">
           <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
             <Wallet className="h-4 w-4 text-primary-600" />
-            {t('dash.moneyMonth',{month:selectedMonth})}
+            {t('dash.moneyMonth',{month:formatMonthLabel(locale, selectedMonth)})}
           </h3>
           <button onClick={() => setActiveTab('finance')} className="flex items-center gap-1 text-[11px] font-semibold text-primary-700 hover:underline">
             {t('dash.details')} <ArrowLeft className="h-3 w-3 ltr:rotate-180" />
@@ -195,6 +199,11 @@ export default function DashboardTab({ ctx }) {
         <p className="mt-1 text-[11px] text-ink-muted">
           {t('dash.spent',{amount:monthExpenses.toLocaleString(locale)})}
         </p>
+        {runningTotals?.hasAnchor && (
+          <p className="mt-1 text-[11px] font-medium text-primary-700">
+            {t('dash.monthStart',{month:formatMonthLabel(locale, selectedMonth), amount:Number(runningTotals.carried||0).toLocaleString(locale)})}
+          </p>
+        )}
       </div>
     </div>
   );

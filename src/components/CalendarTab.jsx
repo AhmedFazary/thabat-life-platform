@@ -1,10 +1,10 @@
 import React from 'react';
 import { CheckCircle2, Circle, Calendar } from 'lucide-react';
 import { useLanguage } from '../i18n';
-import { MonthPicker } from './Pickers';
+import { MonthPicker, formatMonthLabel, formatDateLabel } from './Pickers';
 
 export default function CalendarTab({ ctx }) {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const {
     session, data, setData, setActiveTab, showToast, openProfileModal,
     selectedDay, setSelectedDay, todayHabitsDone, habitsPercent, prayersDoneCount, prayersPercent,
@@ -71,7 +71,7 @@ export default function CalendarTab({ ctx }) {
             <div className="rounded-2xl border border-line bg-card p-5 shadow-sm">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="font-bold">{t('cal.plan.title', { month: selectedMonth })}</h3>
+                  <h3 className="font-bold">{t('cal.plan.title', { month: formatMonthLabel(locale, selectedMonth) })}</h3>
                   <p className="text-xs text-ink-muted">{gregorianStr} {hijriStr ? `• ${hijriStr}` : ''}</p>
                 </div>
                 <MonthPicker ariaLabel={t('finance.monthAria')} value={selectedMonth} onChange={(month) => { if (month) setSelectedMonth(month); }} />
@@ -112,7 +112,7 @@ export default function CalendarTab({ ctx }) {
                 <div className="flex items-center justify-between border-b border-line pb-3">
                   <div>
                     <div className="text-xs text-ink-muted">{t('cal.dayLog')}</div>
-                    <h4 className="font-bold text-ink">{selectedDateKey}</h4>
+                    <h4 className="font-bold text-ink">{formatDateLabel(locale, selectedDateKey)}</h4>
                   </div>
                   <span className="rounded-xl bg-primary-100 px-3 py-1 text-sm font-bold text-primary-700">{t('cal.dayPct', { pct: activeDayPercent })}</span>
                 </div>
@@ -151,7 +151,7 @@ export default function CalendarTab({ ctx }) {
 
             {/* End-of-Month Summary Report */}
             <div className="rounded-2xl border border-primary-200 bg-primary-50/50 p-5 shadow-sm space-y-3">
-              <h3 className="font-bold text-primary-900">{t('cal.summary.title', { month: selectedMonth })}</h3>
+              <h3 className="font-bold text-primary-900">{t('cal.summary.title', { month: formatMonthLabel(locale, selectedMonth) })}</h3>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-center">
                 <div className="rounded-xl bg-card p-3 border border-primary-100">
                   <div className="text-xs text-ink-muted">{t('cal.summary.avg')}</div>
@@ -167,7 +167,7 @@ export default function CalendarTab({ ctx }) {
                 </div>
                 <div className="rounded-xl bg-card p-3 border border-primary-100">
                   <div className="text-xs text-ink-muted">{t('cal.summary.best')}</div>
-                  <div className="mt-1 text-sm font-bold text-accent-700">{monthlySummaryStats.bestDay.key} ({monthlySummaryStats.bestDay.pct}%)</div>
+                  <div className="mt-1 text-sm font-bold text-accent-700">{formatDateLabel(locale, monthlySummaryStats.bestDay.key)} ({monthlySummaryStats.bestDay.pct}%)</div>
                 </div>
               </div>
               {monthlySummaryStats.commentsList.length > 0 && (

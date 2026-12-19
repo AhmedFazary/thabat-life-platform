@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {activity, changeHabit, earned, scoreTask, streak, freezeAvailable, writeActivity, weekKeys,habitRate,monthFreezes} from '../../src/lib/activity.js';
+import {activity, changeHabit, earned, scoreTask, streak, freezeAvailable, writeActivity, weekKeys,habitRate,monthFreezes,taskDoneOn,doneStamp} from '../../src/lib/activity.js';
 const today='2026-12-18';
 const past='2026-12-16';
 const missed='2026-12-17';
@@ -41,3 +41,9 @@ assert.equal(freezeAvailable(quota,today),true);
 const newMonth={...seed,calendarLogs:{'2026-11-29':{completedHabitIds:['a']}},activityDays:{'2026-11-08':{freeze:true},'2026-11-14':{freeze:true}}};
 assert.equal(freezeAvailable(newMonth,'2026-12-01'),false);
 console.log('activity tests passed');
+
+assert.equal(taskDoneOn({status:'done', completedAt:'2026-12-18T21:00:00+02:00'}, '2026-12-19'), false);
+assert.equal(taskDoneOn({status:'done', completedAt:'2026-12-19T09:00:00+02:00'}, '2026-12-19'), true);
+assert.equal(taskDoneOn({status:'todo', completedAt:null}, '2026-12-19'), false);
+assert.equal(doneStamp('2026-12-19T23:30:00+02:00'), '2026-12-19');
+console.log('Task rollover: done counted from the completion date');

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {summaryForMonth,financeChartRows,changeTransaction,ledgerDate,TRANSACTION_TYPES} from '../../src/lib/financeLedger.js';
+import {summaryForMonth,financeChartRows,changeTransaction,ledgerDate,TRANSACTION_TYPES,runningBalance,earliestMonth} from '../../src/lib/financeLedger.js';
 
 const tx=(id,amount,type,date='2026-12-05',extra={})=>({id,title:'t'+id,amount,type,date,method:'cash',source:'يدوي',...extra});
 
@@ -54,4 +54,53 @@ assert.equal(changeTransaction(months,'2026-12','x',{title:'x',amount:10,type:'e
 
 // Four stored types, labels shared by the sheet and the log.
 assert.deepEqual(TRANSACTION_TYPES.map(t=>t.id),['expense','income','transfer','saving']);
-console.log('Finance ledger: transfer is not expense, zero remainder kept, edits recalculate and move months');
+
+// الفلوس اللي معاك: المبلغ اللي بيتكتب بنفسه + الحركات اللي بعده.
+const months3={
+  '2026-10':[tx('a',1000,'income','2026-10-01'),tx('b',400,'expense','2026-10-02')],
+  '2026-11':[tx('c',300,'income','2026-11-01'),tx('d',100,'expense','2026-11-02'),tx('e',50,'saving','2026-11-03')],
+  '2026-12':[tx('f',200,'income','2026-12-01')],
+};
+// تعديل رصيد 10,000 في 20 نوفمبر: بيتضاف على دخل وخرج الشهور كلها.
+const anchors=[{id:'adj1',date:'2026-11-20',amount:10000}];
+const nov=runningBalance(months3,'2026-11',anchors);
+assert.equal(nov.hasAnchor,true);
+assert.equal(nov.adjustments,10000);
+assert.equal(nov.total,10950,'adjustments + income - expenses');
+assert.equal(nov.carried,600,'the month before, for information only');
+const dec=runningBalance(months3,'2026-12',anchors);
+assert.equal(dec.carried,750);
+assert.equal(dec.total,10950,'the total does not depend on the selected month');
+assert.equal(runningBalance(months3,'2027-01',anchors).total,10950);
+// الإجمالي بيساوي التلات أرقام اللي تحت الكارت: تعديلات + دخل - خرج
+const parts=runningBalance(months3,'2026-12',anchors);
+assert.equal(parts.incomeAll,1500);
+assert.equal(parts.expensesAll,500);
+assert.equal(parts.outflowAll,550,'expenses plus savings and transfers');
+assert.equal(Math.round((parts.adjustments+parts.incomeAll-parts.outflowAll)*100)/100,parts.total);
+// تعديلين بيتجمعوا، مش بيستبدلوا بعض.
+const two=[{id:'a1',date:'2026-11-20',amount:10000},{id:'a2',date:'2026-12-18',amount:5000}];
+assert.equal(runningBalance(months3,'2026-12',two).total,15950);
+// حالته بالظبط: دخل 2,700 وخرج 700 وكتب 5,000 فالكارت 7,000
+const his={'2026-12':[tx('h1',2700,'income','2026-12-01'),tx('h2',700,'expense','2026-12-02')]};
+const hisTotals=runningBalance(his,'2026-12',[{id:'adj9',date:'2026-12-05',amount:5000}]);
+assert.equal(hisTotals.total,7000,'2700 - 700 + 5000');
+assert.equal(hisTotals.carried,0);
+assert.equal(hisTotals.adjustments+hisTotals.incomeAll-hisTotals.outflowAll,7000);
+// وبعد حذف التعديل بيرجع 2,000
+assert.equal(runningBalance(his,'2026-12',[]).total,2000,'deleting the adjustment returns the total');
+// من غير تعديل مكتوب
+const none=runningBalance(months3,'2026-12',[]);
+assert.equal(none.hasAnchor,false);
+assert.equal(none.carried,750);
+assert.equal(none.total,950);
+assert.equal(runningBalance(months3,'2026-12',null).total,950);
+// المبالغ بالقروش: 0.1 + 0.2 مش 0.30000000000000004
+assert.equal(runningBalance({'2026-11':[tx('p',0.1,'income')],'2026-12':[tx('q',0.2,'income')]},'2026-12',[]).total,0.3);
+// العملات التانية بتتعد ولا بتتجمعش.
+assert.equal(runningBalance({'2026-12':[tx('u',100,'income','2026-12-01',{currency:'USD'})]},'2026-12',[]).total,0);
+// أول شهر فيه حركات
+assert.equal(earliestMonth(months3),'2026-10');
+assert.equal(earliestMonth({'2026-11':[],'2026-12':[tx('z',5,'expense')]}),'2026-12');
+assert.equal(earliestMonth({}),'');
+console.log('Finance ledger: transfer is not expense, zero remainder kept, edits recalculate and move months, balances carry across months');

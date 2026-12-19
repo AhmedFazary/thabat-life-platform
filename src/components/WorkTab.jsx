@@ -7,7 +7,7 @@ import FocusFace from './FocusFace';
 
 export default function WorkTab({ ctx }) {
   const { t } = useLanguage();
-  const { data, setData, customMinutes, setTimerPreset, formatTimer, timerSeconds, timerRunning, setTimerRunning, addTask, cycleTaskStatus, deleteWorkTask } = ctx;
+  const { data, setData, todayCheckIn, setTodayCheckIn, customMinutes, setTimerPreset, formatTimer, timerSeconds, timerRunning, setTimerRunning, addTask, cycleTaskStatus, deleteWorkTask } = ctx;
 
   return (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -50,12 +50,12 @@ export default function WorkTab({ ctx }) {
                 <h3 className="font-bold">{t('work.mood.title')}</h3>
                 <div className="grid grid-cols-2 gap-2">
                   {MOOD_OPTIONS.map((m) => (
-                    <button key={m.id} onClick={() => setData((prev) => ({ ...prev, dailyCheckIn: { ...prev.dailyCheckIn, mood: m.id } }))} className={`rounded-xl border p-2.5 text-xs font-medium ${data.dailyCheckIn.mood === m.id ? 'border-primary-500 bg-primary-50' : 'border-line bg-sand-50'}`}>
+                    <button key={m.id} onClick={() => setTodayCheckIn({ mood: m.id })} className={`rounded-xl border p-2.5 text-xs font-medium ${data.dailyCheckIn.mood === m.id ? 'border-primary-500 bg-primary-50' : 'border-line bg-sand-50'}`}>
                       {t(m.labelKey)}
                     </button>
                   ))}
                 </div>
-                <textarea rows={2} value={data.dailyCheckIn.focusNote} onChange={(e) => setData((prev) => ({ ...prev, dailyCheckIn: { ...prev.dailyCheckIn, focusNote: e.target.value } }))} placeholder={t('work.mood.placeholder')} className="w-full rounded-xl border border-line-strong p-2.5 text-xs" />
+                <textarea rows={2} value={todayCheckIn.focusNote || ''} onChange={(e) => setTodayCheckIn({ focusNote: e.target.value })} placeholder={t('work.mood.placeholder')} className="w-full rounded-xl border border-line-strong p-2.5 text-xs" />
               </div>
             </div>
           </div>

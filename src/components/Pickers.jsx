@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useLanguage } from '../i18n';
+import { composeHabitTime, splitHabitTime } from '../lib/habitTime';
 
 // Month and date pickers that follow the app language. Native month/date inputs follow the browser's language
 // instead, so the app draws its own. Values keep the same shapes: 'YYYY-MM' and 'YYYY-MM-DD'.
@@ -18,6 +19,14 @@ const shiftMonth = ({ y, m }, delta) => {
   return { y: Math.floor(index / 12), m: (index % 12) + 1 };
 };
 const monthLabel = (locale, y, m, style = 'long') => new Intl.DateTimeFormat(locale, { month: style, year: 'numeric' }).format(new Date(y, m - 1, 1));
+// نفس تنسيق اسم الشهر المستخدم في المنتقي، عشان أي مكان يعرض شهر يطلع بنفس الشكل.
+export const formatMonthLabel = (locale, value, style = 'long') => { const { y, m } = parseMonth(value); return monthLabel(locale, y, m, style); };
+// نفس الفكرة ليوم كامل: 'YYYY-MM-DD' يتعرض باسم الشهر في لغة التطبيق.
+export const formatDateLabel = (locale, value) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value || '');
+  if (!match) return value || '';
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+};
 
 function Dialog({ onClose, label, children }) {
   useEffect(() => {
@@ -86,6 +95,41 @@ export function MonthPicker({ value, onChange, ariaLabel, className = '', testId
 }
 
 const keyOf = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
+
+// منتقي وقت العادة: ساعة ودقيقة ص/م، وممكن يتمسح. التخزين 'HH:MM' 24 ساعة.
+export function TimePicker({ value, onChange, ariaLabel, testId = 'time-picker' }) {
+  const { t, lang } = useLanguage();
+  const parts = splitHabitTime(value);
+  const hours = Array.from({ length: 12 }, (_, index) => String(index + 1));
+  const minutes = Array.from({ length: 60 }, (_, index) => String(index).padStart(2, '0'));
+  const apply = (patch) => {
+    const hour = patch.hour ?? parts.hour;
+    if (!hour) { onChange(''); return; }
+    onChange(composeHabitTime(hour, patch.minute ?? parts.minute, patch.period ?? parts.period));
+  };
+  const box = 'min-w-0 rounded-xl border border-line-strong bg-card px-2 py-2 text-sm';
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5" data-testid={testId} dir="ltr">
+      <select aria-label={`${ariaLabel} — ${t('habit.time.hour')}`} value={parts.hour} onChange={(event) => apply({ hour: event.target.value })} className={box}>
+        <option value="">—</option>
+        {hours.map((hour) => <option key={hour} value={hour}>{hour}</option>)}
+      </select>
+      <span className="text-ink-muted">:</span>
+      <select aria-label={`${ariaLabel} — ${t('habit.time.minute')}`} value={parts.minute || '00'} disabled={!parts.hour} onChange={(event) => apply({ minute: event.target.value })} className={box}>
+        {minutes.map((minute) => <option key={minute} value={minute}>{minute}</option>)}
+      </select>
+      <select aria-label={`${ariaLabel} — ${t('habit.time.period')}`} value={parts.period} disabled={!parts.hour} onChange={(event) => apply({ period: event.target.value })} className={box}>
+        <option value="am">{lang === 'ar' ? 'ص' : 'AM'}</option>
+        <option value="pm">{lang === 'ar' ? 'م' : 'PM'}</option>
+      </select>
+      {value ? (
+        <button type="button" onClick={() => onChange('')} aria-label={t('habit.time.clear')} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line bg-card text-ink-muted hover:bg-sand-100">
+          <X size={14} />
+        </button>
+      ) : null}
+    </div>
+  );
+}
 
 export function DatePicker({ value, onChange, ariaLabel, id, className = '', testId, allowClear = false }) {
   const { t, locale, lang } = useLanguage();

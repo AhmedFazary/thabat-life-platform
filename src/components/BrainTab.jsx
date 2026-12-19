@@ -181,7 +181,7 @@ export default function BrainTab({ ctx }) {
                 {showRiddleHint && <p className="text-xs text-accent-700">{t('brain.riddle.hint', { hint: currentRiddle.hint })}</p>}
                 <form onSubmit={checkRiddle} className="flex gap-2">
                   <input type="text" value={riddleUserAns} onChange={(e) => setRiddleUserAns(e.target.value)} placeholder={t('brain.riddle.placeholder')} className="flex-1 rounded-xl border border-line-strong px-3 py-2 text-sm" />
-                  <button type="submit" className="rounded-xl bg-accent-500 px-4 py-2 text-sm font-bold text-white">{t('brain.riddle.answer')}</button>
+                  <button type="submit" className="shrink-0 whitespace-nowrap rounded-xl bg-accent-500 px-4 py-2 text-sm font-bold text-white">{t('brain.riddle.answer')}</button>
                 </form>
                 <div className="flex gap-2">
                   <button onClick={() => setShowRiddleHint(true)} className="flex-1 rounded-xl border border-line py-1.5 text-xs font-medium text-ink-muted">{t('brain.riddle.hintBtn')}</button>

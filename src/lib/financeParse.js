@@ -37,8 +37,10 @@ const METHOD_RULES = [
   { id: 'cash', re: /كاش|نقد|نقدي|cash|من\s*إيدك|في\s*إيدي/i },
 ];
 
-const INCOME_RULES = /استلمت|استلم|وارد|وارد\s*لك|إيداع|ايداع|تم\s*إضافة|تم\s*اضافة|أضيف|اضيف|راتب|دخل|مكسب|ربحت|قبضت|credit|received|deposit|refund|استرداد|مرتجع/i;
+const INCOME_RULES = /استلمت|استلم|وارد|وارد\s*لك|إيداع|ايداع|تم\s*إضافة|تم\s*اضافة|أضيف|اضيف|راتب|دخل|مكسب|ربحت|قبضت|credit|received|deposit|refund|income|incoming|استرداد|مرتجع/i;
 const EXPENSE_RULES = /دفعت|خصم|مدين|سداد|سددت|شراء|اشتريت|حولت|تحويل\s*إلى|transfer\s*to|paid|debit|سحب|سحبت|فاتورة|اشتراك|قسط/i;
+// كلمة النوع في تصدير كشف الحساب، عربي وإنجليزي: صف مكتوب فيه income لازم يتحسب دخل.
+const CREDIT_TYPE = /دائن|إيداع|ايداع|وارد|دخل|credit|income|deposit|received|refund|استرداد/i;
 
 // Transaction wording about the amount takes priority over secondary terms such as wallet fees.
 function pickTransferType(raw) {
@@ -143,9 +145,9 @@ const HEADER_ALIASES = {
   date: /^(date|التاريخ|تاريخ)$/i,
   description: /^(description|details|narrative|البيان|الوصف|التفاصيل|بيان|ملاحظات)$/i,
   amount: /^(amount|المبلغ|القيمة|قيمة)$/i,
-  debit: /^(debit|مدين|خصم|المدفوع)$/i,
-  credit: /^(credit|دائن|إيداع|الوارد)$/i,
-  type: /^(type|النوع|نوع\s*الحركة)$/i,
+  debit: /^(debit|debit\s*amount|withdrawal|مدين|خصم|المدفوع|الصادر)$/i,
+  credit: /^(credit|credit\s*amount|deposit|money\s*in|دائن|إيداع|ايداع|الوارد|وارد)$/i,
+  type: /^(type|transaction\s*type|النوع|نوع\s*الحركة)$/i,
 };
 
 function mapHeader(cells) {
@@ -207,7 +209,7 @@ export function parseStatementCsv(text, opts = {}) {
         if (plain) {
           amount = plain;
           const signCell = get('amount');
-          type = /^-|\(\s*\d/.test(signCell) ? 'expense' : /دائن|credit|إيداع/i.test(get('type')) ? 'income' : 'expense';
+          type = /^-|\(\s*\d/.test(signCell) ? 'expense' : CREDIT_TYPE.test(get('type')) ? 'income' : 'expense';
         }
       }
     } else {

@@ -60,3 +60,83 @@ export function changeTransaction(months, originalMonth, id, patch) {
   if (next.some(tx=>tx.id===id)) return months;
   return {...months,[originalMonth]:original.filter((_,i)=>i!==index),[destination]:[entry,...next]};
 }
+
+// الفلوس اللي معاك: أحمد بيكتب المبلغ اللي معاه في يوم معيّن بنفسه.
+// من اليوم ده ورايح كل دخل بيتضاف وكل مصروف/ادخار/تحويل بيتخصم،
+// والشهور اللي قبل التاريخ المكتوب بتتحسب من حركاتها لوحدها ومابتتغيرش لما يعدّل المبلغ.
+function netCentsOf(tx) {
+  const amount = Number(tx.amount);
+  if (!Number.isFinite(amount) || amount <= 0) return 0;
+  if (tx.currency && tx.currency !== 'EGP') return 0;
+  const value = Math.round(amount * 100);
+  if (tx.type === 'income') return value;
+  if (tx.type === 'expense' || tx.type === 'saving' || tx.type === 'transfer') return -value;
+  return 0;
+}
+
+// صافي الشهر لحد تاريخ معيّن. الحركة اللي ملهاش تاريخ بتتحسب قبل التاريخ (أأمن من إنها تتعد مرتين).
+function netUpTo(transactions, date) {
+  let cents = 0;
+  for (const tx of transactions || []) {
+    const day = ledgerDate(tx.date);
+    if (day && day > date) continue;
+    cents += netCentsOf(tx);
+  }
+  return cents;
+}
+
+const monthNetCents = (transactionsByMonth, key) => Math.round(summaryForMonth(transactionsByMonth[key] || []).balance * 100);
+
+export function runningBalance(transactionsByMonth, month, anchors) {
+  const months = transactionsByMonth || {};
+  const list = (Array.isArray(anchors) ? anchors : [])
+    .filter((a) => a && /^\d{4}-\d{2}-\d{2}$/.test(String(a.date || '')) && Number.isFinite(Number(a.amount)))
+    .map((a) => ({ id: a.id || a.date, date: a.date, amount: Math.round(Number(a.amount) * 100) }))
+    .sort((a, b) => (a.date < b.date ? -1 : 1));
+  const own = summaryForMonth(months[month] || []);
+  const monthKeys = Object.keys(months).filter((key) => /^\d{4}-\d{2}$/.test(key));
+
+  // الإجمالي = مجموع تعديلات الرصيد اللي كتبها + الدخل كله − الخرج كله
+  // (مش بيتضاف أي رصيد متراكم فوقه، عشان مفيش حاجة تتحسب مرتين)
+  const adjustmentsCents = list.reduce((sum, a) => sum + a.amount, 0);
+  let incomeAllCents = 0;
+  let expensesAllCents = 0;
+  let savingAllCents = 0;
+  let transfersAllCents = 0;
+  let carriedCents = 0;
+  for (const key of monthKeys) {
+    const m = summaryForMonth(months[key] || []);
+    incomeAllCents += Math.round(m.income * 100);
+    expensesAllCents += Math.round(m.expenses * 100);
+    savingAllCents += Math.round(m.saving * 100);
+    transfersAllCents += Math.round(m.transfers * 100);
+    if (key < month) carriedCents += Math.round(m.balance * 100);
+  }
+  // اللي خرج من الجيب = المصاريف + التحويلات + المدخرات (زي ما الرصيد بيتحسب)
+  const outflowAllCents = expensesAllCents + savingAllCents + transfersAllCents;
+  const last = list.length ? list[list.length - 1] : null;
+  return {
+    hasAnchor: list.length > 0,
+    anchorDate: last ? last.date : '',
+    anchorAmount: last ? last.amount / 100 : 0,
+    adjustments: adjustmentsCents / 100,
+    incomeAll: incomeAllCents / 100,
+    expensesAll: expensesAllCents / 100,
+    outflowAll: outflowAllCents / 100,
+    carried: carriedCents / 100,
+    income: own.income,
+    expenses: own.expenses,
+    saving: own.saving,
+    transfers: own.transfers,
+    monthBalance: own.balance,
+    total: (adjustmentsCents + incomeAllCents - outflowAllCents) / 100,
+    otherCurrencies: own.otherCurrencies,
+  };
+}
+
+// أول شهر فيه حركات، عشان أي شاشة تحتاج تعرف من فين البداية.
+export function earliestMonth(transactionsByMonth) {
+  const months = transactionsByMonth || {};
+  const keys = Object.keys(months).filter((key) => /^\d{4}-\d{2}$/.test(key) && (months[key] || []).length).sort();
+  return keys[0] || '';
+}

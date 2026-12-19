@@ -435,7 +435,13 @@ export function createEmptyUserData() {
       week: { ...h.week },
     })),
     badHabits: [],
+    // أبطلها: علامة كل يوم في جدول الشهر لكل عادة {habitId: {'YYYY-MM-DD': 'clean'|'slip'}}
+    badHabitDays: {},
+    // الرصيد مخفي أول مرة لحد ما يفتحه، والاختيار بيتحفظ مع بياناته
+    hideBalance: true,
     prayers: { fajr: false, dhuhr: false, asr: false, maghrib: false, isha: false },
+    // صلوات كل يوم لوحدها: الصلوات القديمة كانت بلا تاريخ فكانت بتفضل معلّمة لبكرة
+    prayersByDay: {},
     extraWorship: seedWorshipFor(storedLanguage()).map((w) => ({ ...w, done: false })),
     workTasks: [],
     notes: [],
@@ -446,6 +452,11 @@ export function createEmptyUserData() {
     activityDays: {},
     transactionsByMonth: { [getCurrentMonthKey()]: [] },
     dailyCheckIn: { mood: 'good', energy: 7, focusNote: '' },
+    // المزاج والتركيز لكل يوم لوحده، زي الصلوات
+    moodByDay: {},
+    // المتصدرون: المستوى الحالي وظهوره في الدوري
+    leagueTier: 0,
+    showInLeaderboard: true,
     brainScore: 0,
   brainProgress: {
     math: { easy: 0, medium: 0, hard: 0 },

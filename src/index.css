@@ -58,7 +58,15 @@
 .masar-header-dates{white-space:normal}
 @media(max-width:360px){.masar-date-separator{display:none}.masar-hijri{display:block}.masar-brand h1{gap:.3rem}.flip-mini{gap:2px}}
 
+/* حقول داخل صف flex أو grid: المتصفح بيديها عرض أدنى بيمنع تصغيرها، فتطلع برة الشاشة في الإنجليزي. */
+input,select,textarea{min-width:0}
+
 .habit-matrix-scroll{position:relative;contain:paint;direction:rtl;scrollbar-width:thin}
 .habit-matrix{min-width:max-content}
 .habit-matrix th:not(.habit-matrix-name),.habit-matrix td{min-width:27px}
 .habit-matrix-name{position:sticky;inset-inline-start:0;z-index:1;width:clamp(95px,16vw,160px);min-width:clamp(95px,16vw,160px);max-width:clamp(95px,16vw,160px);border-inline-end:1px solid #e3ded3}
+
+/* فورم إضافة الحركة: عمود واحد دايماً جوه كارت الفلوس */
+.tx-form{display:grid;gap:.75rem;grid-template-columns:minmax(0,1fr)}
+@media (min-width:640px){.tx-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:1024px){.tx-form{grid-template-columns:minmax(0,1fr)}}

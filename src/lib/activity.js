@@ -95,3 +95,38 @@ export function habitRate(data,key) {
   if (!Array.isArray(log?.completedHabitIds) || !(log.habitTotal>0)) return null;
   return Math.min(100,Math.round(100*new Set(log.completedHabitIds).size/log.habitTotal));
 }
+
+// أبطلها: علامة كل يوم في جدول الشهر. فاضي = مش متسجل، clean = بعدت، slip = رجعت.
+export function nextBadHabitMark(current) {
+  if (!current) return 'clean';
+  if (current === 'clean') return 'slip';
+  return undefined;
+}
+
+// ملخص الشهر بيتحسب من الأيام نفسها، والشهر اللي لسه مكملش بيتحسب لأخر يوم عدّى بس.
+export function badHabitMonthStats(days, month, todayKey) {
+  const [year, monthNumber] = String(month || '').split('-').map(Number);
+  const daysInMonth = year && monthNumber ? new Date(year, monthNumber, 0).getDate() : 0;
+  const todayMonth = String(todayKey || '').slice(0, 7);
+  const isCurrent = month === todayMonth;
+  const isFuture = month > todayMonth;
+  const elapsed = isFuture ? 0 : isCurrent ? Number(String(todayKey).slice(8, 10)) : daysInMonth;
+  let clean = 0;
+  let slips = 0;
+  for (const [key, mark] of Object.entries(days || {})) {
+    if (String(key).slice(0, 7) !== month) continue;
+    if (mark === 'clean') clean += 1;
+    else if (mark === 'slip') slips += 1;
+  }
+  const tracked = clean + slips;
+  return { clean, slips, tracked, daysInMonth, elapsed, isCurrent, isFuture, untracked: Math.max(0, elapsed - tracked) };
+}
+
+// تاريخ اليوم المحلي من طابع زمني: المهام بتتحسب "خلصت النهاردة" من completedAt مش من boolean قديم.
+export const doneStamp = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+export const taskDoneOn = (task, key) => Boolean(task) && task.status === 'done' && doneStamp(task.completedAt) === key;

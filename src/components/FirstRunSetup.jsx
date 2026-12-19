@@ -4,7 +4,7 @@ import { useLanguage } from '../i18n';
 
 // إعداد أول مرة: 3 خطوات سريعة عشان الرئيسية تبدأ مليانة من أول يوم
 export default function FirstRunSetup({ session, onFinish, onSkip, showToast }) {
-  const { t } = useLanguage();
+  const { t, dir } = useLanguage();
   const [step, setStep] = useState(1);
   const [name, setName] = useState(session?.name || '');
   const [goal, setGoal] = useState('');
@@ -28,7 +28,7 @@ export default function FirstRunSetup({ session, onFinish, onSkip, showToast }) 
   ];
 
   return (
-    <div dir="rtl" className="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 p-0 sm:items-center sm:p-4">
+    <div dir={dir} className="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 p-0 sm:items-center sm:p-4">
       <div className="w-full max-w-md rounded-t-3xl border border-line bg-card p-5 shadow-2xl sm:rounded-3xl sm:p-6">
         <div className="flex items-start justify-between">
           <div>

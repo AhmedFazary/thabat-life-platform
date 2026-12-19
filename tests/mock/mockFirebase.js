@@ -139,3 +139,25 @@ export async function connectGoogleCalendar() {
 export async function fetchTodayGoogleCalendarEvents() {
   return [];
 }
+
+// ---- المتصدرون في الاختبار: مخزنين في localStorage زي بقية المستند ----
+const LEAGUE_KEY = 'masar-test:league';
+const readLeague = () => { try { return JSON.parse(localStorage.getItem(LEAGUE_KEY) || '{}'); } catch { return {}; } };
+const writeLeague = (value) => localStorage.setItem(LEAGUE_KEY, JSON.stringify(value));
+
+export async function publishLeagueEntry(uid, week, entry) {
+  const all = readLeague();
+  all[week] = { ...(all[week] || {}), [uid]: { ...entry, uid } };
+  writeLeague(all);
+}
+
+export async function fetchLeagueEntries(week) {
+  const all = readLeague();
+  return Object.values(all[week] || {}).sort((a, b) => (Number(b.xp) || 0) - (Number(a.xp) || 0));
+}
+
+export async function removeLeagueEntry(uid, week) {
+  const all = readLeague();
+  if (all[week]) delete all[week][uid];
+  writeLeague(all);
+}

@@ -11,7 +11,7 @@ export default function PrayersTab({ ctx }) {
   const [locMsg, setLocMsg] = React.useState(null);
   const [locBusy, setLocBusy] = React.useState(false);
   const {
-    session, data, setData, setActiveTab, showToast, openProfileModal,
+    session, data, setData, setActiveTab, showToast, openProfileModal, todayPrayers,
     selectedDay, setSelectedDay, todayHabitsDone, habitsPercent, prayersDoneCount, prayersPercent,
     dailyTip, weeklyChartData, todayDayId,
     newHabitTitle, setNewHabitTitle, newHabitTime, setNewHabitTime, newHabitCat, setNewHabitCat,
@@ -95,7 +95,7 @@ export default function PrayersTab({ ctx }) {
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {prayerTimes.map((p) => {
-                    const done = !!data.prayers[p.id];
+                    const done = !!todayPrayers[p.id];
                     return (
                       <button key={p.id} onClick={() => togglePrayer(p.id)} className={`flex items-center justify-between rounded-2xl border p-4 ${done ? 'border-primary-300 bg-primary-50' : 'border-line bg-sand-100/70'}`}>
                         <div className="flex items-center gap-3">

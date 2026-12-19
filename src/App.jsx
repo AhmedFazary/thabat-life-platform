@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Download, Upload, LogOut, Volume2, VolumeX, Home, Repeat, Wallet, BarChart3, StickyNote, Menu, MoreHorizontal, LayoutGrid, X, ChevronLeft, ListChecks, Moon, Target, ShieldOff, CalendarDays, Brain } from 'lucide-react';
+import { Download, Upload, LogOut, Volume2, VolumeX, Home, Repeat, Wallet, BarChart3, StickyNote, Menu, MoreHorizontal, LayoutGrid, X, ChevronLeft, ListChecks, Moon, Target, ShieldOff, CalendarDays, Brain, Trophy } from 'lucide-react';
 import {
   isFirebaseConfigured,
   logoutFirebase,
@@ -32,15 +32,16 @@ import SharedExpenseSheet from './components/SharedExpenseSheet';
 import BankSmsGate from './components/BankSmsGate';
 import { isNativeShell, smsPermissionState, requestSmsPermission, takePendingSms, onSmsReceived } from './lib/bankSms';
 import { parseSharedMessage } from './lib/financeParse';
-import { summaryForMonth, financeChartRows, changeTransaction, ledgerDate } from './lib/financeLedger';
+import { summaryForMonth, financeChartRows, changeTransaction, ledgerDate, runningBalance } from './lib/financeLedger';
 import { useLanguage } from './i18n';
 import DashboardTab from './components/DashboardTab';
 import FlipClock from './components/FlipClock';
 import Avatar from './components/Avatar';
-import { activity, dateKey, keyForWeekDay, habitDoneOn, changeHabit, scoreTask, writeActivity, streak, freezeAvailable, shiftDay, habitRate, canCloseDay, lightTargets } from './lib/activity';
+import { activity, dateKey, keyForWeekDay, habitDoneOn, changeHabit, scoreTask, writeActivity, streak, freezeAvailable, shiftDay, habitRate, canCloseDay, lightTargets, nextBadHabitMark } from './lib/activity';
 import FirstRunSetup from './components/FirstRunSetup';
 const HabitsTab = React.lazy(() => import('./components/HabitsTab'));
 const BadHabitsTab = React.lazy(() => import('./components/BadHabitsTab'));
+const LeaderboardTab = React.lazy(() => import('./components/LeaderboardTab'));
 const GoalsTab = React.lazy(() => import('./components/GoalsTab'));
 const CalendarTab = React.lazy(() => import('./components/CalendarTab'));
 const BrainTab = React.lazy(() => import('./components/BrainTab'));
@@ -165,7 +166,7 @@ export default function App() {
   // Habits
   const [newHabitTitle, setNewHabitTitle] = useState('');
   const [newHabitCat, setNewHabitCat] = useState('صحة');
-  const [newHabitTime, setNewHabitTime] = useState(() => t('onb.defaultTime'));
+  const [newHabitTime, setNewHabitTime] = useState('');
   const [subHabitInputs, setSubHabitInputs] = useState({});
   const [expandedHabits, setExpandedHabits] = useState({});
 
@@ -339,6 +340,9 @@ export default function App() {
             ...cloud,
             habits: Array.isArray(cloud.habits) ? cloud.habits : base.habits,
             badHabits: Array.isArray(cloud.badHabits) ? cloud.badHabits : [],
+            badHabitDays: cloud.badHabitDays && typeof cloud.badHabitDays === 'object' ? cloud.badHabitDays : {},
+            // ترحيل مرة واحدة: الصلوات القديمة (بلا تاريخ) بتتحسب على النهاردة
+            prayersByDay: cloud.prayersByDay || (cloud.prayers ? { [dateKey()]: cloud.prayers } : {}),
             workTasks: Array.isArray(cloud.workTasks) ? cloud.workTasks : [],
             prayers: cloud.prayers || base.prayers,
             extraWorship: Array.isArray(cloud.extraWorship) ? cloud.extraWorship : base.extraWorship,
@@ -347,6 +351,8 @@ export default function App() {
             calendarLogs: cloud.calendarLogs || {},
             transactionsByMonth: cloud.transactionsByMonth || base.transactionsByMonth,
             dailyCheckIn: { ...base.dailyCheckIn, ...(cloud.dailyCheckIn || {}) },
+            // ترحيل مرة واحدة: المزاج القديم (بلا تاريخ) بيتحسب على النهاردة
+            moodByDay: cloud.moodByDay || (cloud.dailyCheckIn ? { [dateKey()]: cloud.dailyCheckIn } : {}),
             profile: {
               ...base.profile,
               ...(cloud.profile || {}),
@@ -396,9 +402,21 @@ export default function App() {
     return () => clearTimeout(t);
   }, [data, session?.uid, dataLoaded, loadError]);
 
+  // اليوم لازم يتقلب لوحده: كل ثانية، وأول ما التاب يرجع ظاهر أو الشباك يترجع له التركيز
+  // (جهاز نام أو تاب كان في الخلفية، المؤقت بيتأخر أو بيقف، فلازم نقرأ الساعة من جديد فورًا).
   useEffect(() => {
-    const id = setInterval(() => setNowTime(new Date()), 1000);
-    return () => clearInterval(id);
+    const sync = () => setNowTime(new Date());
+    const id = setInterval(sync, 1000);
+    const onVisible = () => { if (document.visibilityState === 'visible') sync(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', sync);
+    window.addEventListener('pageshow', sync);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', sync);
+      window.removeEventListener('pageshow', sync);
+    };
   }, []);
 
   useEffect(() => {
@@ -561,6 +579,7 @@ export default function App() {
     };
     setData((prev) => ({ ...prev, habits: [habit, ...prev.habits] }));
     setNewHabitTitle('');
+    setNewHabitTime('');
     playSuccessSound();
     showToast(t('app.toast.addedHabit'));
   };
@@ -676,6 +695,20 @@ export default function App() {
       badHabits: (prev.badHabits || []).map((bh) => (bh.id === id ? { ...bh, cleanDays: bh.cleanDays + 1 } : bh)),
     }));
     showToast(t('app.toast.cleanDay'));
+  };
+
+  // علامة اليوم في جدول الشهر: فاضي ← بعدت ← رجعت ← فاضي
+  const toggleBadHabitDay = (id, key) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(key || ''))) return;
+    playSuccessSound();
+    setData((prev) => {
+      const all = prev.badHabitDays || {};
+      const habit = { ...(all[id] || {}) };
+      const next = nextBadHabitMark(habit[key]);
+      if (next) habit[key] = next;
+      else delete habit[key];
+      return { ...prev, badHabitDays: { ...all, [id]: habit } };
+    });
   };
 
   const resetBadHabit = (id) => {
@@ -874,8 +907,16 @@ export default function App() {
 
   // Prayers & Worship
   const togglePrayer = (id) => {
-    if (!data.prayers[id]) playSuccessSound();
-    setData((prev) => ({ ...prev, prayers: { ...prev.prayers, [id]: !prev.prayers[id] } }));
+    const key = dateKey();
+    if (!(data.prayersByDay?.[key] || {})[id]) playSuccessSound();
+    setData((prev) => {
+      const byDay = { ...(prev.prayersByDay || {}) };
+      const today = { ...(byDay[key] || {}) };
+      today[id] = !today[id];
+      byDay[key] = today;
+      // بنسيب prayers متزامنة عشان أي نسخة قديمة أو تصدير مايتكسرش
+      return { ...prev, prayersByDay: byDay, prayers: { ...(prev.prayers || {}), [id]: today[id] } };
+    });
   };
 
   const toggleExtraWorship = (id) => {
@@ -974,6 +1015,12 @@ export default function App() {
     [data.transactionsByMonth, selectedMonth]
   );
   const financeSummary = useMemo(() => summaryForMonth(monthTransactions), [monthTransactions]);
+  // الفلوس اللي معاك: المبلغ اللي كتبه بنفسه + صافي الحركات بعده
+  const balanceAnchors = data.balanceAnchors || [];
+  const runningTotals = useMemo(
+    () => runningBalance(data.transactionsByMonth, selectedMonth, balanceAnchors),
+    [data.transactionsByMonth, selectedMonth, balanceAnchors]
+  );
   const financePieData = useMemo(() => financeChartRows(financeSummary), [financeSummary]);
 
   const editSavedTransaction = (originalMonth, id, patch) => {
@@ -1033,6 +1080,35 @@ export default function App() {
     setNewTxTitle('');
     setNewTxAmount('');
     playSuccessSound();
+  };
+
+  // بيحفظ المبلغ اللي معاه في اليوم اللي كتبه. تعديله بعد كده بيضيف مبلغ جديد بتاريخه،
+  // فالشهور اللي قبل التاريخ الجديد بتفضل زي ما هي.
+  const balanceHidden = data.hideBalance !== false;
+  const toggleBalanceVisibility = () => setData((prev) => ({ ...prev, hideBalance: !(prev.hideBalance !== false) }));
+
+  const setTodayCheckIn = (patch) => setData((prev) => {
+    const byDay = { ...(prev.moodByDay || {}) };
+    byDay[todayKey] = { ...(byDay[todayKey] || {}), ...patch };
+    return { ...prev, moodByDay: byDay };
+  });
+
+  const saveBalanceAnchor = (amount, date, id) => {
+    const value = Math.round(Number(amount) * 100) / 100;
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(String(date || '')) ? date : dateKey();
+    const entryId = id || ('adj_' + Date.now());
+    setData((prev) => {
+      const list = (Array.isArray(prev.balanceAnchors) ? prev.balanceAnchors : []).filter((entry) => entry && (entry.id || entry.date) !== entryId);
+      const next = [...list, { id: entryId, date: day, amount: value }].sort((a, b) => (a.date < b.date ? -1 : 1));
+      return { ...prev, balanceAnchors: next.slice(-120) };
+    });
+  };
+
+  const deleteBalanceAnchor = (id) => {
+    setData((prev) => ({
+      ...prev,
+      balanceAnchors: (Array.isArray(prev.balanceAnchors) ? prev.balanceAnchors : []).filter((entry) => entry && (entry.id || entry.date) !== id),
+    }));
   };
 
   const handleParseBankSms = (e) => {
@@ -1220,7 +1296,10 @@ export default function App() {
   // النتائج المؤرخة مصدر العلامات، مش عداد الأيام القديم ولا مربعات الأسبوع المتكررة.
   const todayHabitsDone = data.habits.filter((h) => habitDoneOn(data, h.id, todayKey)).length;
   const habitsPercent = data.habits.length ? Math.round(100 * todayHabitsDone / data.habits.length) : 0;
-  const prayersDoneCount = Object.values(data.prayers).filter(Boolean).length;
+  // صلوات النهاردة بس: بترجع صفر لوحدها أول ما اليوم يتقلب
+  const todayPrayers = data.prayersByDay?.[todayKey] || (data.prayersByDay ? {} : (data.prayers || {}));
+  const todayCheckIn = data.moodByDay?.[todayKey] || (data.moodByDay ? {} : (data.dailyCheckIn || {}));
+  const prayersDoneCount = Object.values(todayPrayers).filter(Boolean).length;
   const prayersPercent = Math.round((prayersDoneCount / 5) * 100);
   const weeklyChartData = useMemo(() => WEEK_DAYS.map((d) => ({ name: t(d.labelKey), نسبة_الإنجاز: habitRate(data, keyForWeekDay(todayKey, d.id)) })), [todayKey, data.calendarLogs, lang]);
   const gregorianStr = `${todayKey.slice(8,10)}/${todayKey.slice(5,7)}/${todayKey.slice(0,4)}`;
@@ -1383,6 +1462,7 @@ export default function App() {
     { id: 'badHabits', label: t('app.tab.badHabits'), desc: t('app.tab.badHabits.desc'), Icon: ShieldOff, tone: 'bg-danger-50 text-danger-700' },
     { id: 'calendar', label: t('app.tab.calendar.full'), desc: t('app.tab.calendar.desc'), Icon: CalendarDays, tone: 'bg-accent-50 text-accent-700' },
     { id: 'brain', label: t('app.tab.brain.full'), desc: t('app.tab.brain.desc'), Icon: Brain, tone: 'bg-primary-50 text-primary-700' },
+    { id: 'league', label: t('app.tab.league'), desc: t('app.tab.league.desc'), Icon: Trophy, tone: 'bg-accent-50 text-accent-700' },
   ];
   const navItems = [...primaryNav.map(({ id, label }) => ({ id, label })), ...moreNav];
 
@@ -1477,7 +1557,7 @@ export default function App() {
         <div
           role="menu"
           data-testid="tools-menu"
-          className="absolute left-0 top-full z-50 mt-2 w-52 rounded-2xl border border-line bg-card p-1.5 shadow-xl"
+          className="absolute top-full z-50 mt-2 w-52 rounded-2xl border border-line bg-card p-1.5 shadow-xl ltr:right-0 rtl:left-0"
         >
           <div className="px-2 pb-1 pt-1 text-[11px] font-bold text-ink-muted">{t('app.menu.tools')}</div>
           {toolActions(false)}
@@ -1524,7 +1604,7 @@ export default function App() {
 
   const ctx = {
     session, data, setData, setActiveTab, showToast, playSuccessSound, openProfileModal: () => setProfileModalOpen(true),
-    statsPeriod, setStatsPeriod, todayKey, habitStreaks, overallStreak, updateDayMode, freezeYesterday, undoFreeze, dataLoaded, markHabitOn: toggleDatedHabit,
+    statsPeriod, setStatsPeriod, todayKey, nowTime, todayPrayers, todayCheckIn, setTodayCheckIn, habitStreaks, overallStreak, updateDayMode, freezeYesterday, undoFreeze, dataLoaded, markHabitOn: toggleDatedHabit,
     dataLoading: !dataLoaded && showSkeleton, hasCachedData: cachePainted,
     selectedDay, setSelectedDay, todayHabitsDone, habitsPercent, prayersDoneCount, prayersPercent,
     dailyTip, weeklyChartData, todayDayId,
@@ -1533,7 +1613,7 @@ export default function App() {
     addHabit, toggleHabitDay, deleteHabit, updateHabit, subHabitInputs, setSubHabitInputs, addSubHabit, toggleSubHabit,
     newBadHabitTitle, setNewBadHabitTitle, newBadHabitSince, setNewBadHabitSince, newBadHabitNote, setNewBadHabitNote,
     badStepInputs, setBadStepInputs, updateBadHabitComment,
-    addBadHabit, incrementCleanDay, resetBadHabit, deleteBadHabit, addBadHabitStep, toggleBadHabitStep,
+    addBadHabit, incrementCleanDay, resetBadHabit, deleteBadHabit, addBadHabitStep, toggleBadHabitStep, toggleBadHabitDay, badHabitDays: data.badHabitDays || {},
     goalScope, setGoalScope, newGoalTitle, setNewGoalTitle, newGoalArea, setNewGoalArea,
     goalInputRef, goalFormError, setGoalFormError, addGoal, deleteGoal,
     goalStepInputs, setGoalStepInputs, addCustomGoalStep, toggleGoalStep, deleteGoalStep, updateGoalComment,
@@ -1555,7 +1635,7 @@ export default function App() {
     newTaskDue, setNewTaskDue,
     addWorkTask, addTask, cycleTaskStatus, deleteWorkTask,
     addQuickItem, removeQuickItem, addNote, updateNote, deleteNote,
-    financeSummary, smsText, setSmsText, handleParseBankSms,
+    financeSummary, runningTotals, balanceAnchors, saveBalanceAnchor, deleteBalanceAnchor, balanceHidden, toggleBalanceVisibility, smsText, setSmsText, handleParseBankSms,
     newTxTitle, setNewTxTitle, newTxAmount, setNewTxAmount, newTxType, setNewTxType,
     addTransactionToMonth, importTransactions,
     handleAddTransaction, monthTransactions, deleteTransaction, editSavedTransaction, financePieData,
@@ -1644,7 +1724,7 @@ export default function App() {
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-3 sm:gap-3 sm:px-6">
           <div className="masar-brand min-w-0 sm:shrink-0">
             <h1 className="flex items-baseline gap-1.5 text-base font-extrabold text-ink sm:text-lg">
-              <span>{t('app.name')}</span><button type="button" onClick={() => setProfileModalOpen(true)} aria-label={t('app.profile')} className="max-w-[5rem] truncate text-xs font-semibold text-ink-muted">{session.name?.trim().split(/\s+/)[0]}</button>
+              <span>{t('app.name')}</span><button type="button" onClick={() => setProfileModalOpen(true)} aria-label={t('app.profile')} className="masar-user-link max-w-[7rem] cursor-pointer truncate rounded-sm text-xs font-semibold text-ink-muted underline decoration-line-strong decoration-1 underline-offset-2 transition hover:text-primary-700 hover:decoration-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 focus-visible:ring-offset-2">{session.name?.trim().split(/\s+/)[0]}</button>
               <button type="button" data-testid="lang-toggle" onClick={toggleLanguage} aria-label={t('app.language.switch')} className="rounded-lg border border-line bg-sand-50 px-2 py-0.5 text-[11px] font-bold text-primary-800">{lang === 'ar' ? 'EN' : 'ع'}</button>
             </h1>
             <p className="masar-header-dates text-[10px] leading-tight text-ink-muted"><bdi dir="ltr">{gregorianStr}</bdi>{hijriStr && <> <span className="masar-date-separator" aria-hidden="true">·</span> <span className="masar-hijri">{hijriStr}</span></>}</p>
@@ -1690,7 +1770,7 @@ export default function App() {
         {moreOpen && (
           <div id="masar-sections" className="mx-auto max-w-7xl overflow-y-auto px-4 pb-4 sm:px-6" style={{maxHeight:"calc(100dvh - 10rem)"}}>
             <div className="rounded-2xl border border-line bg-sand-50 p-2.5">
-              <button type="button" onClick={() => {setMoreOpen(false); setProfileModalOpen(true);}} aria-label={t('app.profile.open')} className="mb-2 flex w-full items-center gap-2 rounded-xl border border-line bg-card p-2 text-right sm:hidden"><Avatar src={data.profile?.avatar || session?.photo || ''} name={session.name} size={34}/><span className="text-xs font-bold text-ink">الملف الشخصي</span></button>
+              <button type="button" onClick={() => {setMoreOpen(false); setProfileModalOpen(true);}} aria-label={t('app.profile.open')} className="mb-2 flex w-full items-center gap-2 rounded-xl border border-line bg-card p-2 text-right sm:hidden"><Avatar src={data.profile?.avatar || session?.photo || ''} name={session.name} size={34}/><span className="text-xs font-bold text-ink">{t('app.profile')}</span></button>
               <div className="mb-2 flex items-center justify-between px-1">
                 <span className="text-xs font-bold text-ink">{t('app.allSections')}</span>
                 <button onClick={() => setMoreOpen(false)} aria-label={t('app.close')} className="hit rounded-lg text-ink-muted hover:bg-sand-200">
@@ -1731,6 +1811,7 @@ export default function App() {
         {activeTab === 'dashboard' && <DashboardTab ctx={ctx} />}
         {activeTab === 'habits' && <HabitsTab ctx={ctx} />}
         {activeTab === 'badHabits' && <BadHabitsTab ctx={ctx} />}
+        {activeTab === 'league' && <LeaderboardTab ctx={ctx} />}
         {activeTab === 'goals' && <GoalsTab ctx={ctx} />}
         {activeTab === 'calendar' && <CalendarTab ctx={ctx} />}
         {activeTab === 'brain' && <BrainTab ctx={ctx} />}

@@ -1,7 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {CalendarCheck, CheckCircle2, Shield, Snowflake, Star, ArrowLeft, Moon, Check, ChevronLeft, ChevronRight} from 'lucide-react';
 import {useLanguage} from '../i18n';
-import {activity, earned, freezeAvailable, habitDoneOn, habitRate, weekKeys, shiftDay, dateFromKey, dateKey, WEEK_TARGET, monthFreezes, MONTH_FREEZE_LIMIT, canCloseDay, minutesUntilClose, lightPlan} from '../lib/activity';
+import {activity, earned, freezeAvailable, habitDoneOn, habitRate, weekKeys, shiftDay, dateFromKey, dateKey, WEEK_TARGET, monthFreezes, MONTH_FREEZE_LIMIT, canCloseDay, taskDoneOn, minutesUntilClose, lightPlan} from '../lib/activity';
 
 const number=(n)=>n.toLocaleString('en-US');
 const percent=(done,total)=>total?Math.min(100,Math.round(done*100/total)):0;
@@ -10,9 +10,9 @@ const soft='min-h-11 rounded-xl border border-line-strong bg-sand-50 px-3 py-2 t
 
 export function DayCard({ctx}) {
   const {t} = useLanguage();
-  const {data,todayKey,todayHabitsDone,prayersDoneCount,updateDayMode,freezeYesterday,undoFreeze,overallStreak,dataLoaded,setActiveTab,markHabitOn}=ctx;
-  const [now,setNow]=useState(()=>new Date());
-  useEffect(()=>{const id=setInterval(()=>setNow(new Date()),30000);return ()=>clearInterval(id);},[]);
+  const {data,todayKey,nowTime,todayHabitsDone,prayersDoneCount,updateDayMode,freezeYesterday,undoFreeze,overallStreak,dataLoaded,setActiveTab,markHabitOn}=ctx;
+  // نفس ساعة التطبيق بدل ساعة خاصة بترتيبها 30 ثانية، عشان بوابة التقفيل واليوم يفضلوا متسقين
+  const now=nowTime instanceof Date ? nowTime : new Date();
   const day=activity(data,todayKey);
   const month=todayKey.slice(0,7);
   const missedMonth=shiftDay(todayKey,-1).slice(0,7);
@@ -28,7 +28,8 @@ export function DayCard({ctx}) {
   const hoursText=waitHours===1?t('day.hourOne'):waitHours===2?t('day.hourTwo'):t('day.hours',{n:waitHours});
   const minutesText=t('day.minutes',{n:waitMinutes});
   const waitText=waitHours&&waitMinutes?t('day.waitJoin',{a:hoursText,b:minutesText}):waitHours?hoursText:minutesText;
-  const tasks=[...data.workTasks.filter((t)=>t.due===todayKey).map((t)=>t.status==='done'),...(data.calendarLogs?.[todayKey]?.tasks||[]).map((t)=>t.done)];
+  // مهمة خلصت امبارح مش بتتحسب خلصت النهاردة: بنقرا تاريخ الإنجاز مش العلم الثابت
+  const tasks=[...data.workTasks.filter((t)=>t.due===todayKey).map((t)=>taskDoneOn(t,todayKey)),...(data.calendarLogs?.[todayKey]?.tasks||[]).map((t)=>t.done)];
   const columns=[[t('day.col.habits'),todayHabitsDone,data.habits.length],[t('day.col.prayers'),Math.min(5,prayersDoneCount),5],[t('day.col.tasks'),tasks.filter(Boolean).length,tasks.length]];
   const subtitle=closed?(day.closedAsLight?t('day.sub.closedLight'):t('day.sub.closed'))
     :light?t('day.sub.light')
@@ -73,7 +74,7 @@ const shortDay=(key,t)=>t(SHORT_DAY_KEYS[dateFromKey(key).getDay()]);
 const shortDate=(key)=>`${key.slice(8,10)}/${key.slice(5,7)}`;
 function monthMove(first,by){ const d=dateFromKey(first); return dateKey(new Date(d.getFullYear(),d.getMonth()+by,1,12)); }
 
-function PeriodNav({value,prev,next,atLatest,unit}) {
+export function PeriodNav({value,prev,next,atLatest,unit}) {
   const {t,dir} = useLanguage();
   const PrevIcon = dir==='rtl' ? ChevronRight : ChevronLeft;
   const NextIcon = dir==='rtl' ? ChevronLeft : ChevronRight;

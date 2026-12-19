@@ -50,7 +50,7 @@ export function guessCapture(raw) {
   }
 
   const amount = extractAmount(text);
-  const moneyWord = /جنيه|ج\.م|جنية|ريال|دولار|يورو|egp|usd|sar|aed|دفعت|صرفت|اشتريت|شريت|فاتورة|مصروف|مصاريف|حساب|تمن|بتمن|كلفني|حولت|spent|paid|bought|bill|cost|expense|pounds/i;
+  const moneyWord = /جنيه|ج\.م|جنية|ريال|دولار|يورو|egp|usd|sar|aed|دفعت|صرفت|اشتريت|شريت|فاتورة|مصروف|مصاريف|حساب|تمن|بتمن|كلفني|حولت|قهوة|كافيه|أكل|اكل|فطار|فطور|غدا|غداء|عشاء|ساندوتش|سوبرماركت|صيدلية|بنزين|تاكسي|أوبر|اوبر|مطعم|spent|paid|bought|bill|cost|expense|pounds|coffee|lunch|dinner|breakfast|groceries|snack|taxi|uber|fuel|petrol|pharmacy/i;
   const goalWord = /هدفي|هدف|عايز أوصل|عاوز أوصل|أوصل لـ|اوصل ل|أخطط|خطط ل|بحلم|نفسي أوصل|my goal|i want to reach|i dream/i;
   const habitWord = /عادة|كل يوم|يومي|يومياً|يوميا|كل أسبوع|أسبوعياً|اسبوعيا|كل صباح|كل ليلة|بشرب|بقرأ|بروح الجيم|every day|daily|every morning|every night|every week|habit/i;
   const taskWord = /مهمة|لازم|ضروري|اعمل|أعمل|أعمل|أكمل|اكمل|خلص|أخلص|راجع|ذاكر|اتصل|أبعت|ابعت|روح|احجز|أحجز|اشتري|سلّم|سلم|فكّرني|فكرني|must|need to|call|email|book|buy|finish|review|submit|remind me/i;
@@ -60,6 +60,12 @@ export function guessCapture(raw) {
   if (habitWord.test(text)) return { type: 'habit', text, amount: null };
   if (taskWord.test(text)) return { type: 'task', text, amount: null };
   if (amount && /^[\d\s.,]+(جنيه|ج\.م|ريال|دولار)?$/.test(text)) return { type: 'expense', text, amount };
+  // "قهوة 35" أو "35 قهوة": مبلغ لوحده في أول أو آخر كلام قصير = مصروف.
+  // لو فيه وحدة وقت أو عدد ("نمت 8 ساعات") بيفضل ملاحظة.
+  const unitWord = /دقيقة|دقايق|ساعة|ساعات|يوم|أيام|اسبوع|أسبوع|شهر|مرة|مرات|كيلو|متر|سنة|سنين|minute|hour|day|week|month|time|times|km|kilo/i;
+  const shortCapture = text.split(/\s+/).filter(Boolean).length <= 5;
+  const edgeAmount = /^[\d٠-٩]|[\d٠-٩]\s*(جنيه|ج\.م|ريال|دولار|يورو|egp|usd|pounds?)?\s*$/i;
+  if (amount && shortCapture && edgeAmount.test(text) && !unitWord.test(text)) return { type: 'expense', text, amount };
   return { type: 'note', text, amount: null };
 }
 

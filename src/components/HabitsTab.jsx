@@ -3,10 +3,12 @@ import { CheckCircle2, Circle, Trash2, Check, ChevronDown, ChevronUp, Pencil, X 
 import { WEEK_DAYS } from '../constants/data';
 import { keyForWeekDay, habitDoneOn } from '../lib/activity';
 import { useLanguage, displayTime } from '../i18n';
-import { storedLabel } from '../i18n/strings.js';
+import { TimePicker } from './Pickers';
+import { formatHabitTime } from '../lib/habitTime';
+import { storedLabel, pluralCount } from '../i18n/strings.js';
 
 export default function HabitsTab({ ctx }) {
-  const { t, lang } = useLanguage();
+  const { t, lang, locale } = useLanguage();
   const {
     todayKey, habitStreaks, session, data, setData, setActiveTab, showToast, openProfileModal,
     selectedDay, setSelectedDay, todayHabitsDone, habitsPercent, prayersDoneCount, prayersPercent,
@@ -66,7 +68,7 @@ export default function HabitsTab({ ctx }) {
           <div className="space-y-6">
             <form onSubmit={addHabit} className="grid grid-cols-1 gap-3 rounded-2xl border border-line bg-card p-5 shadow-sm md:grid-cols-4">
               <input type="text" value={newHabitTitle} onChange={(e) => setNewHabitTitle(e.target.value)} placeholder={t('habits.newPlaceholder')} className="rounded-xl border border-line-strong px-4 py-2.5 text-sm md:col-span-2" />
-              <input type="text" value={newHabitTime} onChange={(e) => setNewHabitTime(e.target.value)} placeholder={t('habits.timePlaceholder')} className="rounded-xl border border-line-strong px-3 py-2.5 text-sm" />
+              <div className="min-w-0"><span className="mb-1 block text-[11px] font-medium text-ink-muted">{t('habits.time')}</span><TimePicker value={newHabitTime} onChange={setNewHabitTime} ariaLabel={t('habits.time')} testId="new-habit-time" /></div>
               <div className="flex gap-2">
                 <select value={newHabitCat} onChange={(e) => setNewHabitCat(e.target.value)} className="flex-1 rounded-xl border border-line-strong px-3 py-2.5 text-sm">
                   <option value="صحة">{t('habit.cat.health')}</option>
@@ -95,12 +97,11 @@ export default function HabitsTab({ ctx }) {
                           className="w-full rounded-xl border border-line-strong px-3 py-2 text-sm"
                         />
                         <div className="flex gap-2">
-                          <input
-                            type="text"
+                          <TimePicker
                             value={habitDraft[h.id]?.time ?? (h.time || '')}
-                            onChange={(e) => setHabitDraft((p) => ({ ...p, [h.id]: { ...(p[h.id] || {}), time: e.target.value } }))}
-                            placeholder={t('habits.timePlaceholder')}
-                            className="flex-1 rounded-xl border border-line-strong px-3 py-2 text-sm"
+                            onChange={(value) => setHabitDraft((p) => ({ ...p, [h.id]: { ...(p[h.id] || {}), time: value } }))}
+                            ariaLabel={t('habits.time')}
+                            testId={`habit-time-${h.id}`}
                           />
                           <select
                             value={habitDraft[h.id]?.category ?? (h.category || 'صحة')}
@@ -126,7 +127,7 @@ export default function HabitsTab({ ctx }) {
                             <span className="rounded-lg bg-sand-100 px-2 py-0.5 text-[11px] text-ink-muted">{storedLabel(t, h.category)}</span>
                           </div>
                           <div className="mt-1 text-xs text-ink-muted">
-                            {t('habits.meta', {time: displayTime(h.time, lang) || t('dash.anyTime'), done: subsDone, total: subs.length})}
+                            {t('habits.meta', {time: displayTime(formatHabitTime(h.time, locale), lang) || t('dash.anyTime'), done: subsDone, total: subs.length})}
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
@@ -174,7 +175,7 @@ export default function HabitsTab({ ctx }) {
                   {data.habits.map((h) => (
                     <tr key={h.id}>
                       <td className="py-3 font-medium">{h.title}</td>
-                      <td className="py-3 text-xs text-ink-muted">{displayTime(h.time, lang) || t('dash.anyTime')}</td>
+                      <td className="py-3 text-xs text-ink-muted">{displayTime(formatHabitTime(h.time, locale), lang) || t('dash.anyTime')}</td>
                       {WEEK_DAYS.map((d) => {
                         const date = keyForWeekDay(todayKey,d.id);
                         const checked = habitDoneOn(data,h.id,date);
@@ -187,7 +188,7 @@ export default function HabitsTab({ ctx }) {
                         );
                       })}
                       <td className="py-3 text-center">
-                        <span className="rounded-full bg-primary-100 px-2.5 py-1 text-xs font-bold text-primary-700">{t('day.streakDays', {n: habitStreaks[h.id]?.count || 0})}</span>
+                        <span className="rounded-full bg-primary-100 px-2.5 py-1 text-xs font-bold text-primary-700">{pluralCount(lang, habitStreaks[h.id]?.count || 0, 'day')}</span>
                       </td>
                     </tr>
                   ))}

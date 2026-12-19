@@ -13,7 +13,7 @@ import {
   reauthenticateWithCredential,
   EmailAuthProvider,
 } from 'firebase/auth';
-import { getFirestore, doc, getDoc, setDoc } from 'firebase/firestore';
+import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs, query, orderBy, limit } from 'firebase/firestore';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyDQN7XJCA9JYkCZ4nXVDTISmsDLfKxBqxY',
@@ -135,4 +135,21 @@ export async function fetchTodayGoogleCalendarEvents(accessToken, labels = {}) {
       ? new Date(ev.start.dateTime).toLocaleTimeString(labels.locale || 'ar-EG', { hour: '2-digit', minute: '2-digit' })
       : labels.allDay || 'طوال اليوم',
   }));
+}
+
+// المتصدرون: مستند لكل مستخدم جوه الأسبوع، وفيه الحقول العامة بس (مفيش إيميل ولا أي حاجة من مستند المستخدم).
+export async function publishLeagueEntry(uid, week, entry) {
+  if (!uid || !week) return;
+  await setDoc(doc(db, 'leaderboard', week, 'entries', uid), { ...entry, updatedAt: new Date().toISOString() }, { merge: true });
+}
+
+export async function fetchLeagueEntries(week) {
+  if (!week) return [];
+  const snap = await getDocs(query(collection(db, 'leaderboard', week, 'entries'), orderBy('xp', 'desc'), limit(30)));
+  return snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+}
+
+export async function removeLeagueEntry(uid, week) {
+  if (!uid || !week) return;
+  await deleteDoc(doc(db, 'leaderboard', week, 'entries', uid));
 }

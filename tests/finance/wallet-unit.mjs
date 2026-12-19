@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {parseSharedMessage,parseTransferMessage} from '../../src/lib/financeParse.js';
+import {parseSharedMessage,parseTransferMessage,parseStatementCsv} from '../../src/lib/financeParse.js';
 import {incoming,outgoing} from './wallet-cases.mjs';
 const samples=[
   [incoming,700,'income','transfer'],
@@ -22,4 +22,18 @@ for(const [text,amount,type,method] of samples) for(const parser of [parseTransf
 }
 assert.equal(parseTransferMessage('رسالة تجريبية من غير مبلغ').ok,false);
 assert.equal(parseSharedMessage('رسالة تجريبية من غير مبلغ').amount,null);
+
+// كشف الحساب: عمود النوع مكتوب فيه income/دائن لازم يتحسب دخل، مش مصروف.
+const csvTitles={income:'دخل',expense:'مصروف',transfer:'تحويل',statementRow:'حركة'};
+const csv=parseStatementCsv('date,description,amount,type\n2026-12-03,مكافأة,300,income\n2026-12-04,بقالة,120,expense\n',{titles:csvTitles});
+assert.equal(csv.ok,true);
+assert.deepEqual(csv.rows.map(r=>[r.amount,r.type]),[[300,'income'],[120,'expense']]);
+for(const word of ['income','Income','deposit','credit','دائن','إيداع','دخل','وارد']){
+  const one=parseStatementCsv(`date,description,amount,type\n2026-12-03,مكافأة,300,${word}\n`,{titles:csvTitles});
+  assert.deepEqual([one.rows[0].amount,one.rows[0].type],[300,'income'],word);
+}
+const debit=parseStatementCsv('date,description,amount,type\n2026-12-03,بقالة,300,debit\n',{titles:csvTitles});
+assert.equal(debit.rows[0].type,'expense');
+const neg=parseStatementCsv('date,description,amount,type\n2026-12-03,بقالة,-300,\n',{titles:csvTitles});
+assert.deepEqual([neg.rows[0].amount,neg.rows[0].type],[300,'expense']);
 console.log('Incoming, outgoing, Arabic digits, fees and existing bank/card behavior OK');

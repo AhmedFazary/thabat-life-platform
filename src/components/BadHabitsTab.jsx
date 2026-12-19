@@ -1,19 +1,92 @@
-import React from 'react';
-import { CheckCircle2, Circle, Trash2, User } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Check, CheckCircle2, Circle, Trash2, User, X } from 'lucide-react';
 import { useLanguage } from '../i18n';
-import { storedLabel } from '../i18n/strings.js';
+import { storedLabel, pluralCount } from '../i18n/strings.js';
+import { PeriodNav } from './ActivityCards';
+import { formatMonthLabel, formatDateLabel } from './Pickers';
+import { badHabitMonthStats, dateFromKey, dateKey } from '../lib/activity';
+
+// جدول شهر لكل عادة سيئة: يوم بيوم، علامة لكل يوم، وملخص بيتحسب من الأيام نفسها.
+function BadHabitMonth({ habitId, days, todayKey, onToggle }) {
+  const { t, locale, lang } = useLanguage();
+  const currentMonth = todayKey.slice(0, 7);
+  const [month, setMonth] = useState(currentMonth);
+  const stats = badHabitMonthStats(days, month, todayKey);
+  const weekStart = lang === 'ar' ? 6 : 1;
+  const offset = (dateFromKey(`${month}-01`).getDay() - weekStart + 7) % 7;
+  const weekdays = useMemo(
+    () => Array.from({ length: 7 }, (_, index) => new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(new Date(2026, 0, 4 + ((weekStart + index) % 7)))),
+    [locale, weekStart]
+  );
+  const cells = [...Array(offset).fill(''), ...Array.from({ length: stats.daysInMonth }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`)];
+  const move = (by) => {
+    const [year, monthNumber] = month.split('-').map(Number);
+    const next = dateKey(new Date(year, monthNumber - 1 + by, 1, 12)).slice(0, 7);
+    if (next > currentMonth) return;
+    setMonth(next);
+  };
+  return (
+    <div className="space-y-2 border-t border-line pt-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-bold text-ink">{t('bad.month.title')}</span>
+      </div>
+      <PeriodNav value={formatMonthLabel(locale, month)} unit={t('bad.month.unit')} prev={() => move(-1)} next={() => move(1)} atLatest={month >= currentMonth} />
+      <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-ink-muted">
+        {weekdays.map((name, index) => <span key={`${name}-${index}`}>{name}</span>)}
+      </div>
+      <div className="grid grid-cols-7 gap-1" data-testid="bad-month-grid">
+        {cells.map((key, index) => {
+          if (!key) return <span key={`empty-${index}`} />;
+          const mark = days?.[key];
+          const future = key > todayKey;
+          const label = mark === 'clean' ? t('bad.month.clean') : mark === 'slip' ? t('bad.month.slips') : t('bad.month.none');
+          const tone = mark === 'clean'
+            ? 'border-primary-600 bg-primary-600 text-white'
+            : mark === 'slip'
+              ? 'border-danger-200 bg-danger-50 text-danger-700'
+              : 'border-line bg-card text-ink-muted';
+          return (
+            <button
+              key={key}
+              type="button"
+              disabled={future}
+              onClick={() => onToggle(habitId, key)}
+              aria-pressed={Boolean(mark)}
+              aria-label={`${formatDateLabel(locale, key)}: ${label}`}
+              data-date={key}
+              data-mark={mark || ''}
+              className={`flex h-10 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border text-[11px] font-bold leading-none ${tone} ${future ? 'opacity-40' : ''}`}
+            >
+              <span>{Number(key.slice(8, 10))}</span>
+              {mark === 'clean' && <Check size={11} />}
+              {mark === 'slip' && <X size={11} />}
+            </button>
+          );
+        })}
+      </div>
+      <div data-testid="bad-month-summary" className="rounded-xl border border-line bg-sand-50 p-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-bold">
+          <span className="text-primary-700">{t('bad.month.clean')} <b>{stats.clean}</b></span>
+          <span className="text-danger-600">{t('bad.month.slips')} <b>{stats.slips}</b></span>
+          <span className="text-ink-muted">{stats.isCurrent ? t('bad.month.partial', { n: stats.elapsed }) : t('bad.month.full', { n: stats.daysInMonth })}</span>
+        </div>
+        <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">{t('bad.month.legend')}</p>
+      </div>
+    </div>
+  );
+}
 
 export default function BadHabitsTab({ ctx }) {
   const { t } = useLanguage();
   const {
-    session, data, setData, setActiveTab, showToast, openProfileModal,
+    session, data, setData, todayKey, setActiveTab, showToast, openProfileModal,
     selectedDay, setSelectedDay, todayHabitsDone, habitsPercent, prayersDoneCount, prayersPercent,
     dailyTip, weeklyChartData, todayDayId,
     newHabitTitle, setNewHabitTitle, newHabitTime, setNewHabitTime, newHabitCat, setNewHabitCat,
     expandedHabits, setExpandedHabits,
     addHabit, toggleHabitDay, deleteHabit, subHabitInputs, setSubHabitInputs, addSubHabit, toggleSubHabit,
     newBadHabitTitle, setNewBadHabitTitle, newBadHabitSince, setNewBadHabitSince, newBadHabitNote, setNewBadHabitNote,
-    badStepInputs, setBadStepInputs, updateBadHabitComment,
+    badStepInputs, setBadStepInputs, updateBadHabitComment, badHabitDays, toggleBadHabitDay,
     addBadHabit, incrementCleanDay, resetBadHabit, deleteBadHabit, addBadHabitStep, toggleBadHabitStep,
     goalScope, setGoalScope, newGoalTitle, setNewGoalTitle, newGoalArea, setNewGoalArea,
     goalInputRef, goalFormError, setGoalFormError, addGoal, deleteGoal,
@@ -66,7 +139,7 @@ export default function BadHabitsTab({ ctx }) {
                           <h4 className="text-lg font-bold">{bh.title}</h4>
                           <span className="rounded-lg bg-danger-50 px-2.5 py-0.5 text-xs font-semibold text-danger-600">{t('bad.since', { since: storedLabel(t, bh.since || 'من فترة') })}</span>
                         </div>
-                        <p className="mt-1 text-xs text-ink-muted">{t('bad.cleanDays')} <strong className="text-primary-600">{t('bad.days', { n: bh.cleanDays })}</strong></p>
+                        <p className="mt-1 text-xs text-ink-muted">{t('bad.cleanDays')} <strong className="text-primary-600">{pluralCount(lang, bh.cleanDays, 'day')}</strong></p>
                       </div>
                       <button onClick={() => deleteBadHabit(bh.id)} className="text-ink-muted hover:text-danger-600"><Trash2 className="h-4 w-4" /></button>
                     </div>
@@ -75,6 +148,8 @@ export default function BadHabitsTab({ ctx }) {
                       <button onClick={() => incrementCleanDay(bh.id)} className="flex-1 rounded-xl bg-primary-600 py-2 text-xs font-bold text-white hover:bg-primary-500">{t('bad.today')}</button>
                       <button onClick={() => resetBadHabit(bh.id)} className="rounded-xl border border-line px-3 py-2 text-xs text-ink-muted">{t('bad.reset')}</button>
                     </div>
+
+                    <BadHabitMonth habitId={bh.id} days={badHabitDays?.[bh.id] || {}} todayKey={todayKey} onToggle={toggleBadHabitDay} />
 
                     {/* User's own quitting steps/plans */}
                     <div className="space-y-2 border-t border-line pt-3">
