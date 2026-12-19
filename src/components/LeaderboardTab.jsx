@@ -2,12 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Shield, ShieldCheck, ArrowUp, ArrowDown, Eye, EyeOff } from 'lucide-react';
 import { useLanguage } from '../i18n';
 import { pluralCount } from '../i18n/strings.js';
-import { TIERS, clampTier, rankEntries, standingFor, publicEntry, MAX_TIER, DEMOTE_COUNT, PROMOTE_COUNT } from '../lib/leaderboard';
-import { weekStartKey, weeklyXp } from '../lib/xp';
+import { TIERS, clampTier, rankEntries, standingFor, publicEntry, levelProgress } from '../lib/leaderboard';
+import { weekStartKey, weeklyXp, windowXp, totalXp, LEAGUE_WINDOWS } from '../lib/xp';
 import { publishLeagueEntry, fetchLeagueEntries, removeLeagueEntry } from '../firebase';
 
 export default function LeaderboardTab({ ctx }) {
-  const { t, lang } = useLanguage();
+  const { t, lang, locale } = useLanguage();
   const { data, setData, session, overallStreak } = ctx;
   const uid = session?.uid || '';
   const week = weekStartKey();
@@ -15,17 +15,39 @@ export default function LeaderboardTab({ ctx }) {
   const xp = useMemo(() => weeklyXp(data, week), [data, week]);
   const visible = data?.showInLeaderboard !== false;
   const [entries, setEntries] = useState([]);
+  const [period, setPeriod] = useState('week');
   const [state, setState] = useState('loading');
+
+  const myWindows = useMemo(() => {
+    const map = {};
+    for (const item of LEAGUE_WINDOWS) map[item.id] = windowXp(data, item.id).total;
+    return map;
+  }, [data]);
+  const myTotal = useMemo(() => totalXp(data), [data]);
+  const progress = useMemo(() => levelProgress(myTotal), [myTotal]);
+  const myEntry = useMemo(() => publicEntry({
+    uid,
+    name: session?.name || data?.profile?.name,
+    photo: data?.profile?.avatar || session?.photo,
+    xp: xp.total,
+    streak: overallStreak?.count || 0,
+    windows: myWindows,
+    xpTotal: myTotal,
+  }), [uid, session?.name, session?.photo, xp.total, overallStreak?.count, data?.profile?.name, data?.profile?.avatar, myWindows, myTotal]);
 
   useEffect(() => {
     let alive = true;
     const run = async () => {
       try {
         if (uid && visible) {
-          await publishLeagueEntry(uid, week, publicEntry({ uid, name: session?.name || data?.profile?.name, photo: data?.profile?.avatar || session?.photo, xp: xp.total, streak: overallStreak?.count || 0 }));
+          await publishLeagueEntry(uid, week, publicEntry({ uid, name: session?.name || data?.profile?.name, photo: data?.profile?.avatar || session?.photo, xp: xp.total, streak: overallStreak?.count || 0, windows: myWindows, xpTotal: myTotal }));
         } else if (uid && !visible) {
           await removeLeagueEntry(uid, week);
         }
+      } catch {
+        // لو الكتابة فشلت، بنكمل ونقرأ اللوحة عادي
+      }
+      try {
         const rows = await fetchLeagueEntries(week);
         if (!alive) return;
         setEntries(rows);
@@ -36,18 +58,34 @@ export default function LeaderboardTab({ ctx }) {
     };
     run();
     return () => { alive = false; };
-  }, [uid, week, visible, xp.total, overallStreak?.count, session?.name, session?.photo, data?.profile?.avatar]);
+  }, [uid, week, visible, xp.total, overallStreak?.count, session?.name, session?.photo, data?.profile?.avatar, myWindows, myTotal]);
 
-  const ranked = useMemo(() => rankEntries(entries), [entries]);
+  // صفّه بيظهر دايماً بنقطه الحقيقية، حتى لو القراءة من السحابة اتأخرت
+
+  const valueFor = (row) => (period === 'week' ? Number(row.xp) || 0 : Number(row.windows?.[period]) || 0);
+  const ranked = useMemo(() => {
+    const others = (entries || []).filter((row) => row && row.uid !== uid);
+    const mine = uid && visible ? [myEntry] : [];
+    return rankEntries([...others, ...mine].map((row) => ({ ...row, xp: valueFor(row) })));
+  }, [entries, uid, visible, myEntry, period]);
   const total = ranked.length;
 
   return (
     <div className="space-y-4">
       <div className="rounded-2xl border border-line bg-card p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-lg font-extrabold text-ink">{t('league.header', { tier: t(TIERS[tier].nameKey) })}</h2>
-            <p className="text-[11px] text-ink-muted">{t('league.reset')}</p>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg font-extrabold text-ink">{t('league.levelName', { level: progress.level, name: t(progress.nameKey) })}</h2>
+            <div className="mt-2 h-2 w-full max-w-xs overflow-hidden rounded-full bg-sand-100">
+              <div className="h-full rounded-full bg-primary-600" style={{ width: `${progress.percent}%` }} data-testid="level-progress" />
+            </div>
+            <p className="mt-1 text-[11px] text-ink-muted" data-testid="level-next">
+              {progress.isMax ? t('league.maxLevel') : t('league.toNext', { n: progress.toNext.toLocaleString(locale) })}
+            </p>
+            <p className="mt-1 text-[11px] text-ink-muted">{t('league.reset')}</p>
+            <button type="button" onClick={() => ctx?.openProfileModal?.()} className="mt-1 text-[11px] font-bold text-primary-700 underline decoration-primary-300 underline-offset-2 hover:text-primary-800" data-testid="league-rules-link">
+              {t('xp.rules.title')}
+            </button>
           </div>
           <button
             type="button"
@@ -73,6 +111,21 @@ export default function LeaderboardTab({ ctx }) {
             );
           })}
         </div>
+      </div>
+
+      <div className="flex flex-wrap gap-1.5" data-testid="league-periods">
+        {LEAGUE_WINDOWS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setPeriod(item.id)}
+            aria-pressed={period === item.id}
+            data-period={item.id}
+            className={`rounded-xl border px-3 py-1.5 text-[11px] font-bold transition ${period === item.id ? 'border-primary-600 bg-primary-600 text-white' : 'border-line bg-card text-ink-muted hover:border-primary-300'}`}
+          >
+            {t(`league.win.${item.id}`)}
+          </button>
+        ))}
       </div>
 
       <div className="rounded-2xl border border-line bg-card shadow-sm" data-testid="league-list">
@@ -112,7 +165,7 @@ export default function LeaderboardTab({ ctx }) {
           );
         })}
       </div>
-      <p className="text-[11px] text-ink-muted">{t('league.note', { promote: PROMOTE_COUNT, demote: DEMOTE_COUNT, max: MAX_TIER + 1 })}</p>
+      <p className="text-[11px] text-ink-muted">{t('league.note')}</p>
     </div>
   );
 }

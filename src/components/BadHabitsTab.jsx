@@ -77,7 +77,7 @@ function BadHabitMonth({ habitId, days, todayKey, onToggle }) {
 }
 
 export default function BadHabitsTab({ ctx }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const {
     session, data, setData, todayKey, setActiveTab, showToast, openProfileModal,
     selectedDay, setSelectedDay, todayHabitsDone, habitsPercent, prayersDoneCount, prayersPercent,
@@ -85,7 +85,7 @@ export default function BadHabitsTab({ ctx }) {
     newHabitTitle, setNewHabitTitle, newHabitTime, setNewHabitTime, newHabitCat, setNewHabitCat,
     expandedHabits, setExpandedHabits,
     addHabit, toggleHabitDay, deleteHabit, subHabitInputs, setSubHabitInputs, addSubHabit, toggleSubHabit,
-    newBadHabitTitle, setNewBadHabitTitle, newBadHabitSince, setNewBadHabitSince, newBadHabitNote, setNewBadHabitNote,
+    newBadHabitTitle, setNewBadHabitTitle, newBadHabitSince, setNewBadHabitSince, newBadHabitSinceUnit, setNewBadHabitSinceUnit, newBadHabitNote, setNewBadHabitNote,
     badStepInputs, setBadStepInputs, updateBadHabitComment, badHabitDays, toggleBadHabitDay,
     addBadHabit, incrementCleanDay, resetBadHabit, deleteBadHabit, addBadHabitStep, toggleBadHabitStep,
     goalScope, setGoalScope, newGoalTitle, setNewGoalTitle, newGoalArea, setNewGoalArea,
@@ -115,11 +115,33 @@ export default function BadHabitsTab({ ctx }) {
 
   return (
           <div className="space-y-6">
-            <form onSubmit={addBadHabit} className="rounded-2xl border border-line bg-card p-5 shadow-sm space-y-4">
+            <form onSubmit={addBadHabit} className="rounded-2xl border border-line bg-card p-5 shadow-sm space-y-4 lg:max-w-3xl">
               <h3 className="font-bold text-danger-600">{t('bad.title')}</h3>
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
                 <input type="text" value={newBadHabitTitle} onChange={(e) => setNewBadHabitTitle(e.target.value)} placeholder={t('bad.namePlaceholder')} className="rounded-xl border border-line-strong px-4 py-2.5 text-sm md:col-span-2" />
-                <input type="text" value={newBadHabitSince} onChange={(e) => setNewBadHabitSince(e.target.value)} placeholder={t('bad.sincePlaceholder')} className="rounded-xl border border-line-strong px-4 py-2.5 text-sm" />
+                <div className="flex min-w-0 gap-2">
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min="0"
+                    step="1"
+                    value={newBadHabitSince}
+                    onChange={(e) => setNewBadHabitSince(e.target.value.replace(/[^0-9]/g, ''))}
+                    placeholder={t('bad.sincePlaceholder')}
+                    aria-label={t('bad.sinceLabel')}
+                    className="min-w-0 flex-1 rounded-xl border border-line-strong px-4 py-2.5 text-sm"
+                  />
+                  <select
+                    value={newBadHabitSinceUnit}
+                    onChange={(e) => setNewBadHabitSinceUnit(e.target.value)}
+                    aria-label={t('bad.sinceUnit')}
+                    className="shrink-0 rounded-xl border border-line-strong px-2 py-2.5 text-sm"
+                  >
+                    <option value="day">{t('bad.unit.day')}</option>
+                    <option value="month">{t('bad.unit.month')}</option>
+                    <option value="year">{t('bad.unit.year')}</option>
+                  </select>
+                </div>
                 <button type="submit" className="w-full whitespace-nowrap rounded-xl bg-danger-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-danger-500">{t('common.add')}</button>
               </div>
               <input type="text" value={newBadHabitNote} onChange={(e) => setNewBadHabitNote(e.target.value)} placeholder={t('bad.notePlaceholder')} className="w-full rounded-xl border border-line-strong px-4 py-2.5 text-sm" />

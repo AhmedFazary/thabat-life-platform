@@ -41,15 +41,59 @@ export function nextTier(tier, rank, total) {
 export const initialOf = (name) => String(name || '?').trim().slice(0, 1).toUpperCase();
 
 // اللي بيتكتب في المتصدرين وبس: مفيش إيميل ولا أي حاجة تانية من مستند المستخدم.
-export function publicEntry({ uid, name, photo, xp, streak }) {
+export function publicEntry({ uid, name, photo, xp, streak, windows, xpTotal }) {
   const displayName = String(name || '').trim().slice(0, 40);
+  const cleanWindows = {};
+  if (windows && typeof windows === 'object') {
+    for (const [key, value] of Object.entries(windows)) cleanWindows[key] = Math.max(0, Math.round(Number(value) || 0));
+  }
   return {
     uid,
     displayName: displayName || '—',
     initial: initialOf(displayName),
     photo: /^https?:\/\//.test(String(photo || '')) ? String(photo).slice(0, 400) : '',
     xp: Math.max(0, Math.round(Number(xp) || 0)),
+    windows: cleanWindows,
+    xpTotal: Math.max(0, Math.round(Number(xpTotal) || 0)),
     streak: Math.max(0, Math.round(Number(streak) || 0)),
     rules: XP_RULES.taskCapPerDay,
+  };
+}
+
+// 10 مستويات بتتحسب من مجموع النقاط من أول يوم، فمستواه ما بيختفيش يوم الجمعة.
+export const LEVELS = [
+  { nameKey: 'league.lvl.bronze', at: 0 },
+  { nameKey: 'league.lvl.silver', at: 200 },
+  { nameKey: 'league.lvl.gold', at: 500 },
+  { nameKey: 'league.lvl.platinum', at: 1000 },
+  { nameKey: 'league.lvl.diamond', at: 1800 },
+  { nameKey: 'league.lvl.ruby', at: 3000 },
+  { nameKey: 'league.lvl.emerald', at: 4500 },
+  { nameKey: 'league.lvl.sapphire', at: 6500 },
+  { nameKey: 'league.lvl.legend', at: 9000 },
+  { nameKey: 'league.lvl.immortal', at: 12500 },
+];
+
+export function levelIndexFor(total) {
+  const xp = Math.max(0, Number(total) || 0);
+  let index = 0;
+  for (let i = 0; i < LEVELS.length; i += 1) if (xp >= LEVELS[i].at) index = i;
+  return index;
+}
+
+export function levelProgress(total) {
+  const xp = Math.max(0, Number(total) || 0);
+  const index = levelIndexFor(xp);
+  const floor = LEVELS[index].at;
+  const next = index + 1 < LEVELS.length ? LEVELS[index + 1].at : null;
+  return {
+    level: index + 1,
+    nameKey: LEVELS[index].nameKey,
+    xp,
+    floor,
+    next,
+    toNext: next === null ? 0 : Math.max(0, next - xp),
+    percent: next === null ? 100 : Math.min(100, Math.round(((xp - floor) / (next - floor)) * 100)),
+    isMax: next === null,
   };
 }

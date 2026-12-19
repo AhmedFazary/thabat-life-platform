@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Bell, Camera, CalendarPlus, Eye, EyeOff, ShieldCheck, Smartphone, Share, X } from 'lucide-react';
 import { updateUserAccount, requestPasswordChangeWithEmailConfirmation } from '../firebase';
-import { subscribeInstallState, promptInstall, isIOS } from '../lib/pwa';
 import { AVATAR, shrinkImage, canAddImage, formatBytes } from '../lib/images';
 import { downloadReminderIcs, pushKey, supportsPush, REMINDER_HOUR } from '../lib/reminder';
 import Avatar from './Avatar';
@@ -39,12 +38,9 @@ export default function ProfileModal({
   const [pwNotice, setPwNotice] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [install, setInstall] = useState({ canInstall: false, installed: false });
-  const [installNote, setInstallNote] = useState('');
   const cardRef = useRef(null);
   const restoreFocusRef = useRef(null);
 
-  useEffect(() => subscribeInstallState(setInstall), []);
 
   // إغلاق بمفتاح Escape
   useEffect(() => {
@@ -87,8 +83,6 @@ export default function ProfileModal({
 
   if (!open) return null;
 
-  const ios = isIOS();
-  const showInstall = !install.installed && (install.canInstall || ios);
   const avatar = data.profile?.avatar || session?.photo || '';
 
   const handleAvatarUpload = async (e) => {
@@ -201,6 +195,18 @@ export default function ProfileModal({
                 onChange={(e) => setEditName(e.target.value)}
                 className={FIELD}
               />
+            </div>
+
+            <div className="rounded-xl border border-line bg-sand-50 p-3" data-testid="xp-rules">
+              <h4 className={SECTION_TITLE}>{t('xp.rules.title')}</h4>
+              <ul className="mt-2 space-y-1 text-[12px] leading-relaxed text-ink">
+                <li>{t('xp.rules.habit')}</li>
+                <li>{t('xp.rules.prayer')}</li>
+                <li>{t('xp.rules.task')}</li>
+                <li>{t('xp.rules.close')}</li>
+                <li>{t('xp.rules.full')}</li>
+              </ul>
+              <p className="mt-2 text-[11px] leading-relaxed text-ink-muted">{t('xp.rules.note')}</p>
             </div>
 
             <div>
@@ -338,61 +344,6 @@ export default function ProfileModal({
             </p>
           </div>
 
-          {showInstall && (
-            <>
-              <div className="my-6 h-px bg-sand-100" />
-              <div data-testid="install-card">
-                <div className="flex items-center gap-2">
-                  <Smartphone className="h-4 w-4 text-primary-600" />
-                  <h4 className={SECTION_TITLE}>{t('profile.install.title')}</h4>
-                </div>
-                {install.canInstall ? (
-                  <>
-                    <p className={SECTION_TEXT}>
-                      {t('profile.install.intro')}
-                    </p>
-                    <button
-                      type="button"
-                      data-testid="install-button"
-                      onClick={async () => {
-                        const result = await promptInstall();
-                        if (result === 'accepted') {
-                          setInstallNote(t('profile.install.done'));
-                          playSuccessSound?.();
-                        } else if (result === 'dismissed') {
-                          setInstallNote(t('profile.install.later'));
-                        } else {
-                          setInstallNote(t('profile.install.unavailable'));
-                        }
-                      }}
-                      className={`${PRIMARY} mt-3`}
-                    >
-                      {t('profile.install.title')}
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <p className={SECTION_TEXT}>{t('profile.install.ios')}</p>
-                    <ol className="mt-2 space-y-1.5 text-[13px] leading-relaxed text-ink">
-                      <li className="flex items-start gap-1.5">
-                        <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary-600 text-[10px] font-bold text-white">1</span>
-                        <span className="flex items-center gap-1">
-                          {t('profile.install.step1a')}
-                          <Share className="h-3.5 w-3.5 text-primary-700" />
-                          {t('profile.install.step1b')}
-                        </span>
-                      </li>
-                      <li className="flex items-start gap-1.5">
-                        <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary-600 text-[10px] font-bold text-white">2</span>
-                        <span>{t('profile.install.step2')}</span>
-                      </li>
-                    </ol>
-                  </>
-                )}
-                {installNote && <p className="mt-3 text-[13px] text-primary-700">{installNote}</p>}
-              </div>
-            </>
-          )}
           </div>
           {scrollable && (
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-card via-card/95 to-transparent" />

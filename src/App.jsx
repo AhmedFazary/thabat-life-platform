@@ -7,8 +7,7 @@ import {
   loadCloudUserData,
   saveCloudUserData,
   connectGoogleCalendar,
-  fetchTodayGoogleCalendarEvents,
-} from './firebase';
+  fetchTodayGoogleCalendarEvents, publishLeagueEntry } from './firebase';
 import {
   DEFAULT_PRAYERS,
   WEEK_DAYS,
@@ -34,6 +33,8 @@ import { isNativeShell, smsPermissionState, requestSmsPermission, takePendingSms
 import { parseSharedMessage } from './lib/financeParse';
 import { summaryForMonth, financeChartRows, changeTransaction, ledgerDate, runningBalance } from './lib/financeLedger';
 import { useLanguage } from './i18n';
+import { weekStartKey, weeklyXp, windowXp, totalXp, LEAGUE_WINDOWS } from './lib/xp';
+import { publicEntry } from './lib/leaderboard';
 import DashboardTab from './components/DashboardTab';
 import FlipClock from './components/FlipClock';
 import Avatar from './components/Avatar';
@@ -173,6 +174,7 @@ export default function App() {
   // Bad Habits
   const [newBadHabitTitle, setNewBadHabitTitle] = useState('');
   const [newBadHabitSince, setNewBadHabitSince] = useState('');
+  const [newBadHabitSinceUnit, setNewBadHabitSinceUnit] = useState('year');
   const [newBadHabitNote, setNewBadHabitNote] = useState('');
   const [badStepInputs, setBadStepInputs] = useState({});
 
@@ -652,7 +654,9 @@ export default function App() {
     const item = {
       id: 'bh_' + Date.now(),
       title: newBadHabitTitle.trim(),
-      since: newBadHabitSince.trim() || t('bad.sinceFallback'),
+      since: newBadHabitSince.trim()
+        ? t(newBadHabitSinceUnit === 'day' ? 'bad.since.days' : newBadHabitSinceUnit === 'month' ? 'bad.since.months' : 'bad.since.years', { n: newBadHabitSince.trim() })
+        : t('bad.sinceFallback'),
       comment: newBadHabitNote.trim(),
       cleanDays: 0,
       steps: [],
@@ -1017,6 +1021,27 @@ export default function App() {
   const financeSummary = useMemo(() => summaryForMonth(monthTransactions), [monthTransactions]);
   // الفلوس اللي معاك: المبلغ اللي كتبه بنفسه + صافي الحركات بعده
   const balanceAnchors = data.balanceAnchors || [];
+  // النقاط بتتكتب في المتصدرين أول ما تتغير، مش مستنية منتصف الليل ولا فتح الصفحة
+  const leagueWeek = weekStartKey();
+  const leagueXp = useMemo(() => weeklyXp(data, leagueWeek).total, [data, leagueWeek]);
+  useEffect(() => {
+    const uid = session?.uid;
+    if (!uid) return undefined;
+    const timer = setTimeout(() => {
+      if (data?.showInLeaderboard === false) return;
+      publishLeagueEntry(uid, leagueWeek, publicEntry({
+        uid,
+        name: session?.name || data?.profile?.name,
+        photo: data?.profile?.avatar || session?.photo,
+        xp: leagueXp,
+        streak: streak(data, dateKey())?.count || 0,
+        windows: Object.fromEntries(LEAGUE_WINDOWS.map((item) => [item.id, windowXp(data, item.id).total])),
+        xpTotal: totalXp(data),
+      })).catch(() => {});
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [session?.uid, session?.name, session?.photo, leagueWeek, leagueXp, data?.showInLeaderboard, data?.profile?.avatar, data?.calendarLogs, data?.activityDays]);
+
   const runningTotals = useMemo(
     () => runningBalance(data.transactionsByMonth, selectedMonth, balanceAnchors),
     [data.transactionsByMonth, selectedMonth, balanceAnchors]
@@ -1611,7 +1636,7 @@ export default function App() {
     newHabitTitle, setNewHabitTitle, newHabitTime, setNewHabitTime, newHabitCat, setNewHabitCat,
     expandedHabits, setExpandedHabits,
     addHabit, toggleHabitDay, deleteHabit, updateHabit, subHabitInputs, setSubHabitInputs, addSubHabit, toggleSubHabit,
-    newBadHabitTitle, setNewBadHabitTitle, newBadHabitSince, setNewBadHabitSince, newBadHabitNote, setNewBadHabitNote,
+    newBadHabitTitle, setNewBadHabitTitle, newBadHabitSince, setNewBadHabitSince, newBadHabitSinceUnit, setNewBadHabitSinceUnit, newBadHabitNote, setNewBadHabitNote,
     badStepInputs, setBadStepInputs, updateBadHabitComment,
     addBadHabit, incrementCleanDay, resetBadHabit, deleteBadHabit, addBadHabitStep, toggleBadHabitStep, toggleBadHabitDay, badHabitDays: data.badHabitDays || {},
     goalScope, setGoalScope, newGoalTitle, setNewGoalTitle, newGoalArea, setNewGoalArea,
